@@ -1,0 +1,34 @@
+schema: agent-fleet.job/1
+name: file-check-example
+title: Check settings files one by one
+description: Check each settings file for mistakes and omissions and make a report and a proposed fix
+input: {dir: shared:fleet-examples/file-check/in}       # place of the materials (read only)
+output: {dir: shared:fleet-examples/file-check/out}     # output folder; a <task>/ folder is made for each task
+tasks:
+  id_pattern: '^check-[a-z0-9-]+$'
+  list:
+    - {id: check-app, vars: {name: application settings, file: app.yaml}, weight: 3}
+    - {id: check-database, vars: {name: database settings, file: database.yaml}, weight: 5}
+    - {id: check-mail, vars: {name: mail settings, file: mail.yaml}, weight: 2, pin_host: host-a}             # one of the workers of host-a takes it
+    - {id: check-backup, vars: {name: backup settings, file: backup.yaml}, weight: 8, priority: 1}           # taken first
+    - {id: check-logging, vars: {name: logging settings, file: logging.yaml}, weight: 4, pin_runner: claude-main}    # only claude-main takes it
+order:
+  sort: [priority desc, weight asc]
+parallel:
+  max_total: 3
+  default: {claude: 2, codex: 1, shell: 1}
+setup:
+  command: 'mkdir -p "{local_dir}/{task_id}/work"'
+done:
+  files: [report.md, fix.patch]                                # relative to {out_dir}
+  command: 'grep -q "^## Verdict" report.md'                       # done when the report has a verdict section
+  reported: true
+finish:
+  command: 'mkdir -p "{output_dir}/_reports" && cp "{output_dir}/{task_id}/report.md" "{output_dir}/_reports/{task_id}.md"'   # running it twice gives the same result
+permissions:
+  allow: ['Bash(python3 -c *)']           # to check that the YAML loads
+limits: {timeout_minutes: 120, retries: 1}
+runners:
+  - {name: claude-main, host: host-a, engine: claude, concurrency: 2, usage_cap: {five_hour: 90, seven_day: 95}}
+  - {name: codex-main, host: host-b, engine: codex, concurrency: 1, usage_cap: {five_hour: 90, seven_day: 95}}
+page: {columns: [{key: name, label: Target}, {key: file, label: File}]}

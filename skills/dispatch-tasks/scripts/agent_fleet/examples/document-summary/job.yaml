@@ -1,0 +1,16 @@
+schema: agent-fleet.job/1
+name: document-summary-example
+title: Summarize each document
+description: Make one summary task for each Markdown document in the input place
+input: {dir: shared:fleet-examples/document-summary/in}
+output: {dir: shared:fleet-examples/document-summary/out}
+tasks:
+  glob: {pattern: '*.md', id: 'sum-{stem}'}     # guide.md in the input place becomes the task sum-guide ({path} is guide.md)
+order: {sort: [id asc]}
+parallel: {max_total: 2}
+done: {files: [summary.md], reported: true}
+limits: {timeout_minutes: 60, retries: 1}
+runners:
+  - {name: claude-main, host: host-a, engine: claude, concurrency: 1, usage_cap: {five_hour: 90, seven_day: 95}}
+  - {name: claude-side, host: host-b, engine: sidecar, account: sub-token, model: sonnet, concurrency: 1, usage_cap: {five_hour: 90, seven_day: 95}}
+page: {columns: [{key: name, label: Document}]}

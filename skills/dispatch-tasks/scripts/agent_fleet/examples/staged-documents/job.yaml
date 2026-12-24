@@ -1,0 +1,31 @@
+schema: agent-fleet.job/1
+name: document-review-example
+title: Summarize documents and compare them by topic
+description: After every document has been summarized, check the documents of one topic for disagreements
+input: {dir: shared:fleet-examples/staged-documents/in}
+output: {dir: shared:fleet-examples/staged-documents/out}    # the compare stage reads summaries of other machines from here (use a synced place)
+tasks:
+  id_pattern: '^[a-z][a-z0-9-]+$'
+  list:
+    - {id: summarize-a1, stage: summarize, vars: {action: summarize the document, input: '{in_dir}/a1.pdf', topic: a}, weight: 2}
+    - {id: summarize-a2, stage: summarize, vars: {action: summarize the document, input: '{in_dir}/a2.pdf', topic: a}, weight: 3}
+    - {id: summarize-b1, stage: summarize, vars: {action: summarize the document, input: '{in_dir}/b1.pdf', topic: b}, weight: 2}
+    - id: compare-a
+      stage: compare
+      vars: {action: compare the summaries, input: ['{output_dir}/summarize-a1/report.md', '{output_dir}/summarize-a2/report.md'], topic: a}
+      after: [summarize-a1, summarize-a2]
+      weight: 2
+    - id: compare-b
+      stage: compare
+      vars: {action: compare the summaries, input: ['{output_dir}/summarize-b1/report.md'], topic: b}
+      after: [summarize-b1]
+      weight: 1
+stages: [summarize, compare]
+order: {sort: [priority desc, weight asc]}
+parallel: {max_total: 2, default: {claude: 1, codex: 1, shell: 1}}
+done: {files: [report.md], reported: true}
+limits: {timeout_minutes: 720, retries: 1}
+runners:
+  - {name: reader-a, host: host-a, engine: claude, concurrency: 1, usage_cap: {five_hour: 90, seven_day: 95}}
+  - {name: reader-b, host: host-b, engine: codex, concurrency: 1, usage_cap: {five_hour: 90, seven_day: 95}}
+page: {columns: [{key: action, label: Action}, {key: topic, label: Topic}]}

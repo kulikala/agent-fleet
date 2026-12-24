@@ -1,0 +1,15 @@
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pyyaml==6.0.5"]
+# ///
+"""agent-fleet: split many similar tasks across workers on machines that share a folder."""
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from agent_fleet.dispatcher import main  # noqa: E402
+
+if __name__ == "__main__":
+    raise SystemExit(main())
