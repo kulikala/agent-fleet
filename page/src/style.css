@@ -303,6 +303,7 @@
   .ev-fix .ev-desc { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .ev-lbl { font-size: 13px; color: var(--color-muted); }
   .ev-task { overflow-wrap: anywhere; line-height: 1.5; }
+  .ev-fix > .ev-lbl:has(+ .ev-task .vfiles) { align-self: start; line-height: 1.5; }
   .ev-fix1 { grid-template-rows: 30px; }
   .cstat { padding: 0 6px; border: 1px solid var(--color-line); border-radius: 999px; }
   /* Legend layout: section headings are .sec.sm; rows have a 9em left column (tag, sample or word) and the description on the right, 8px above and below, separated by 1px of --color-line */
@@ -477,6 +478,7 @@
   .tbl.grp .grow th { height: 28px; padding-top: 0; padding-bottom: 0; border-bottom: 1px solid var(--color-line); color: var(--color-ink); font-weight: 700; font-size: 12px; }
   .tbl.grp thead tr:nth-child(2) th { top: 28px; }
   .tbl .gsep { border-left: 1px solid var(--color-line); }
+  .cfic { display: inline; margin-right: 4px; vertical-align: -2px; color: var(--color-muted); }
   .cut { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .evrow > * { min-width: 0; }
   .evrow { display: grid; column-gap: 12px; }
@@ -532,6 +534,9 @@
   .kv dd.vfiles { display: block; }
   .vfiles .frow { grid-template-columns: 0 16px minmax(0, 1fr); padding-left: 0 !important; }
   .vfiles .frow:first-child { border-top: 0; }
+  .fplace { display: flex; align-items: center; gap: 6px; }
+  .fplace > :first-child { flex: 1; min-width: 0; }
+  .fplace + .fplace, .vfiles > * + .fplace { border-top: 1px solid var(--color-line); }
   .kv dt:has(+ .vfiles) { align-self: start; padding-top: 4px; }
   .vlist { margin: 0; padding-left: 1.2em; list-style: disc; }
   .vlist > li + li { margin-top: 2px; }

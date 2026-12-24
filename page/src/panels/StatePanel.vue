@@ -5,11 +5,11 @@ import StChip from '../components/StChip.vue'
 import VList from '../components/VList.vue'
 import WTag from '../components/WTag.vue'
 import { useFleet } from '../fleet'
-import { fmt, span, varText } from '../lib/format'
+import { fmt, span } from '../lib/format'
 import { t, tr } from '../lib/i18n'
 import { st } from '../lib/words'
 
-const { cols, push, showState, stageLabel, stageNames, stateTasks, top } = useFleet()
+const { cellText, cols, push, showState, stageLabel, stageNames, stateTasks, top } = useFleet()
 const groups = computed(() => {
   const all = stateTasks.value
   if (stageNames.value.length < 2) return [{ key: '', list: all }]
@@ -17,7 +17,7 @@ const groups = computed(() => {
   const rest = all.filter(x => !stageNames.value.includes(x.stage))
   return [...known, { key: '', list: rest }].filter(g => g.list.length)
 })
-const about = x => cols.value.map(c => varText(x.vars?.[c.key])).filter(Boolean).join(t('ui.state_panel.about_sep'))
+const about = x => cols.value.map(c => cellText(x, c)).filter(Boolean).join(t('ui.state_panel.about_sep'))
 // Text equal to the state name is omitted, since the heading already says it
 const note = x => { const s = tr(x.skip || x.step); return s === st(x.state).label ? '' : s }
 const files = x => (x.files?.length || 0) + (x.files_more || 0)

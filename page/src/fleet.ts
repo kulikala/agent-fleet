@@ -17,7 +17,7 @@ import { loadPlace, savePlace, type Panel } from './lib/place'
 import { describeJob } from './lib/job'
 import { buildTrend } from './lib/trend'
 import { widestBy } from './lib/widest'
-import { ROOT_NAMES, type Root } from './lib/files'
+import { fieldFile, isPlace, ROOT_NAMES, type Root } from './lib/files'
 
 // Decide which tab and run to open from the URL hash #<tab>@<run ID> (a copy without a run ID uses #<tab>-set<number>); runners is the old name of the Fleet tab.
 // The run is identified by its ID, so the same run opens even if the page is rebuilt and the order of runs changes. Without a hash, open where the viewer last was
@@ -294,13 +294,18 @@ function createFleet (sets: DataSet[]) {
     if (Array.isArray(c) && c.length) return c.map(toCol)
     return allCols.value.slice(0, 3)
   })
+  // The name of a task: `name`, else the first column with a text. A value that points to a file is not a name; the file is shown as a file row
   const taskName = id => {
-    const x = byId.value[id]
-    if (!x) return ''
-    const v = x.vars || {}
-    const k = cols.value.find(c => typeof v[c.key] === 'string')?.key
-    return v.name ?? (k ? v[k] : '')
+    const v = byId.value[id]?.vars || {}
+    if (v.name != null && !isPlace(v.name)) return v.name
+    const k = cols.value.find(c => typeof v[c.key] === 'string' && !fieldFile(d.value, c.key, v[c.key]))?.key
+    return k ? v[k] : ''
   }
+  // The files a task's columns point to
+  const cellFiles = (x, c) => [x?.vars?.[c.key]].flat().flatMap(v => fieldFile(d.value, c.key, v) || [])
+  const taskFiles = id => cols.value.flatMap(c => cellFiles(byId.value[id], c))
+  // The value of a column on one line: a file by its name without the folder
+  const cellText = (x, c) => varText([x?.vars?.[c.key]].flat().map(v => (fieldFile(d.value, c.key, v) ? v.replace(/\/+$/, '').split('/').at(-1) : v ?? '')))
   const idName = id => [id, taskName(id)].filter(Boolean).join(' ')
 
   // Search text. Remembered per task so it is not rebuilt on every keystroke
@@ -1050,7 +1055,7 @@ function createFleet (sets: DataSet[]) {
       const pin = canPin(x) ? pinKey(x) : null
       const pc = pin != null && pinHost(x)
       const prio = prioKey(prioOf(x))
-      return [x.stale ? t('ui.fleet.width.stale', { state: st(x.state).label }) : st(x.state).label, x.origin ? t('ui.fleet.width.rerun', { id: x.id }) : x.id, stageLabel(x.stage), ...list.map(c => varText(x.vars?.[c.key])), ...uiItems.value.task.map(it => uiText(it, uiVal(it, x.id))), ...PRIO.map(o => o.value === prio ? o.label : ''),
+      return [x.stale ? t('ui.fleet.width.stale', { state: st(x.state).label }) : st(x.state).label, x.origin ? t('ui.fleet.width.rerun', { id: x.id }) : x.id, stageLabel(x.stage), ...list.map(c => cellText(x, c)), ...uiItems.value.task.map(it => uiText(it, uiVal(it, x.id))), ...PRIO.map(o => o.value === prio ? o.label : ''),
         pin == null && x.runner ? wname(x.runner) : '', ...['w', 'h', ''].map(k => pin != null && (pin[1] === ':' ? pin[0] : '') === k ? pinLabel(x) : ''), pc || '', pc ? '' : x.host,
         tr(x.skip || x.step), fmt(x.started), fmt(x.finished), x.cost_usd ? usd(x.cost_usd) : '', x.questions]
     })
@@ -1162,7 +1167,7 @@ function createFleet (sets: DataSet[]) {
   return {
     now, send, canOpen, openFolder, openFile, onKey, stickyHeads, sets, cur, d, tab, tabs, shownTab, go, switchTab, pick, stack, top, openFresh, push, back, doConfirm, panelTitle, t: totals, denom, pct, activeRunners,
     barStates, mixTitle, stageNames, stageLabel, stageRows, pAlertInfo, resumeText, runnerDone, runnerRunning, hosts, pHost, controlRunners, setCapW, engineLabel,
-    uiItems, uiVal, engIcon, engineOptions, runnerFields, nrFields, nrEngine, erFields, unmeasured, cost, ago, usd, stateOf, idName, cols, allCols, rows, followers, runnerTasks, runnerEvents, stateTasks, pTask,
+    uiItems, uiVal, engIcon, engineOptions, runnerFields, nrFields, nrEngine, erFields, unmeasured, cost, ago, usd, stateOf, idName, taskFiles, cellFiles, cellText, cols, allCols, rows, followers, runnerTasks, runnerEvents, stateTasks, pTask,
     pRunner, alerts, jobRows, trend, costHelp, costAvg, costTip, showStage, costHosts, costStages, fState, fStage, fHost, fRunner, q, showState,
     taskWidths, eRunner, eWhat, eOrder, evRows, pEvent, pOp, pNav, stepItem, toRunnerRow, goAlerts, alertBump, pAlert, politeIssue, resolveAlert, confirmRetry,
     confirmSkip, runnerBy, draft, sendComment, taskTarget, runnerTarget, alertTarget, commentsOf, stateOptions, stageOptions,

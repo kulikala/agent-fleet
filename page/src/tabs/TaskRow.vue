@@ -11,7 +11,7 @@ import { fmt, varText } from '../lib/format'
 import { t, tr } from '../lib/i18n'
 
 defineProps<{ x: any, sizer?: boolean }>()
-const { PRIO, canPin, cols, uiItems, uiVal, lockReason, locked, markOf, openFresh, pinHost, pinKey, pinOptions, pinReason, prioKey, prioOf, setPin, setPriority, stageLabel, stageNames, taskMenu, taskNow, top, usd } = useFleet()
+const { PRIO, canPin, cellFiles, cellText, cols, uiItems, uiVal, lockReason, locked, markOf, openFresh, pinHost, pinKey, pinOptions, pinReason, prioKey, prioOf, setPin, setPriority, stageLabel, stageNames, taskMenu, taskNow, top, usd } = useFleet()
 </script>
 
 <template>
@@ -19,7 +19,7 @@ const { PRIO, canPin, cols, uiItems, uiVal, lockReason, locked, markOf, openFres
     <td class="pin0 whitespace-nowrap"><span class="stc"><st-chip :s="x.state" :now="taskNow(x)" :failed="x._failed"></st-chip><span v-if="x.stale" class="chip t-failed ml-1" :title="t('ui.task_row.stale_title')">{{ t('ui.task_row.stale') }}</span></span></td>
     <td class="pin1 whitespace-nowrap font-medium">{{ x.id }} <span v-if="x.origin" class="rerun muted font-normal" :title="t('ui.task_row.rerun_of', { id: x.origin })">{{ t('ui.task_row.rerun') }}</span> <pend-mark :m="markOf(x.id)"></pend-mark></td>
     <td v-if="stageNames.length > 1" class="whitespace-nowrap">{{ tr(stageLabel(x.stage)) }}</td>
-    <td v-for="(c, i) in cols" :key="c.key" :class="[typeof x.vars?.[c.key] === 'number' ? 'text-right tabular-nums' : 'max-w-[16em]', { gsep: i === 0 }]"><span class="cut" :title="varText(x.vars?.[c.key])">{{ varText(x.vars?.[c.key]) }}</span></td>
+    <td v-for="(c, i) in cols" :key="c.key" :class="[typeof x.vars?.[c.key] === 'number' ? 'text-right tabular-nums' : 'max-w-[16em]', { gsep: i === 0 }]"><span class="cut" :title="varText(x.vars?.[c.key])"><file-text v-if="cellFiles(x, c).length" :size="14" class="cfic"></file-text>{{ cellText(x, c) }}</span></td>
     <td class="gsep" @click.stop @keydown.enter.stop><dd-select cell :model-value="prioKey(prioOf(x))" :options="PRIO" :disabled="locked" :title="locked ? tr(lockReason) : t('ui.task_row.priority_title', { id: x.id })" @update:model-value="v => setPriority(x, v)"></dd-select></td>
     <td @click.stop @keydown.enter.stop><dd-select v-if="canPin(x)" cell :model-value="pinKey(x)" :options="pinOptions" :title="t('ui.task_row.pin_title', { id: x.id })" @update:model-value="v => setPin(x, v)"></dd-select><span v-else class="cellro" :title="tr(pinReason(x))"><w-tag v-if="x.runner" :name="x.runner"></w-tag><span v-else class="muted">—</span></span></td>
     <td class="whitespace-nowrap"><template v-if="x.host && !canPin(x)">{{ x.host }}</template><span v-else-if="pinHost(x)" class="pinpc"><pin :size="12"></pin>{{ pinHost(x) }}</span><template v-else-if="x.host">{{ x.host }}</template><span v-else class="muted">—</span></td>

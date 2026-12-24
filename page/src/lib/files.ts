@@ -3,6 +3,7 @@
 // Contents are requested from the session (file.open) only for the file opened, and read from the asset named in the reply (status). For an unchanged file the reply is reused
 import { computed, onBeforeUnmount, ref, shallowReactive, watch, type ComputedRef } from 'vue'
 import { locale, t, tr } from './i18n'
+import { placePath } from './output'
 import { unpack } from './pack'
 import { cfg, conn, discard, local, newId, replies, requests, stamp, write } from './send'
 
@@ -208,12 +209,24 @@ export function useFile (run: string, root: Root, path: string, tree: () => Tree
 }
 
 // ---- Files pointed to by values of job-definition fields ----
-// Values of the form "{in_dir}/..." or "{output_dir}/...", and the path of runs that make one task per input file
-export function varFile (job: any, key: string, value: any): { root: Root, path: string } | null {
-  if (job?.files !== true || typeof value !== 'string') return null
+// root, path: where it is in the input or output folder. A file elsewhere has no root. place: the written place, for copying
+export interface FieldFile { root?: Root, path: string, place: string, value: string }
+// A written place outside the two folders counts as a file only when its name has an extension
+const PLACE = /^(~\/|\/|[\w.-]+:(?![/\s]))[^\n]*\.[a-z0-9]{1,8}$/i
+export const isPlace = (value: any): boolean => typeof value === 'string' && PLACE.test(value)
+// Values of the form "{in_dir}/..." or "{output_dir}/...", the path of runs that make one task per input file, and written places
+export function fieldFile (d: any, key: string, value: any): FieldFile | null {
+  if (typeof value !== 'string' || !value) return null
+  const inside = (root: Root, path: string): FieldFile => ({ root, path, place: placePath(d, root, path, !path.endsWith('/')) || value, value })
   const m = /^\{(in_dir|output_dir)\}\/(.+)$/.exec(value)
-  if (m) return { root: m[1] === 'in_dir' ? 'in' : 'out', path: m[2] }
-  return job.in_vars?.includes(key) && value && !/^[/~{]/.test(value) ? { root: 'in', path: value } : null
+  if (m) return inside(m[1] === 'in_dir' ? 'in' : 'out', m[2])
+  if (d?.job?.in_vars?.includes(key) && !/^[/~{]/.test(value)) return inside('in', value)
+  if (!isPlace(value)) return null
+  for (const root of ['in', 'out'] as const) {
+    const dir = placePath(d, root)
+    if (dir && value.startsWith(dir)) return inside(root, value.slice(dir.length))
+  }
+  return { path: value, place: value, value }
 }
 // The entry that shows such a value as a row like those of the folder view. Without a tree, only the name and location are shown
 export function varEntry (f: { root: Root, path: string }, value: string, tree?: Tree): Entry {

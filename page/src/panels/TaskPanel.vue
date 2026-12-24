@@ -5,6 +5,7 @@ import CopyPath from '../components/CopyPath.vue'
 import UiValue from '../components/UiValue.vue'
 import CommentBox from '../components/CommentBox.vue'
 import DdSelect from '../components/DdSelect.vue'
+import FileField from '../components/FileField.vue'
 import FileTree from '../components/FileTree.vue'
 import MoreMenu from '../components/MoreMenu.vue'
 import OpList from '../components/OpList.vue'
@@ -17,7 +18,7 @@ import { fmt, varText } from '../lib/format'
 import { num, t, tr } from '../lib/i18n'
 import { linkLabel, linksFiles, linkUrl, outputPath } from '../lib/output'
 import { FEW, remembered } from '../lib/seen'
-import { buildTree, useTree, varEntry, varFile, type Entry, type Root } from '../lib/files'
+import { buildTree, fieldFile, useTree, type Entry } from '../lib/files'
 
 const { uiItems, uiVal, canOpen, openFile, openFolder, d, PRIO, allCols, canPin, canRedo, canRerun, taskNow, lockReason, locked, confirmRedo, retryLabel, busyOf, commentsOf, followers, opsOf, markOf, idName, unmeasured, pTask, pinKey, pinLabel, pinOptions, pinReason, prioKey, prioOf, push, runName, setPin, setPriority, stageLabel, stageNames, stateOf, taskMenu, taskTarget, usd } = useFleet()
 
@@ -33,26 +34,12 @@ const few = computed(() => files.value.length <= FEW)
 // When the output files change (rerun or retry), restore the initial open and closed state
 const seen = computed(() => remembered([runName.value, pTask.value?.id, ...few.value ? files.value.map(f => f.path) : ['']].join('\n'), () => few.value ? [...tree.value.byPath.values()].filter(e => e.children).map(e => e.path) : null))
 // Job definition fields: values that point to files are shown with the same rows as the output list; other values are shown as text
-const varsOf = (key: string) => [pTask.value?.vars?.[key]].flat()
-const varFiles = (key: string) => canOpen.value ? varsOf(key).flatMap(v => { const f = varFile(d.value.job, key, v); return f ? [{ f, v }] : [] }) : []
-const usesInput = computed(() => allCols.value.some((c: any) => varFiles(c.key).some(x => x.f.root === 'in')))
-const inputs = useTree(() => runName.value, () => usesInput.value ? d.value : null, () => 'in')
 const fields = computed(() => allCols.value.map((c: any) => {
-  const found = varFiles(c.key)
-  const list = varsOf(c.key)
-  return {
-    ...c,
-    entries: [...new Map(found.map(({ f, v }) => { const e = varEntry(f, v, (f.root === 'in' ? inputs : live).value.tree); return [e.path, e] })).values()],
-    texts: !found.length ? [] : list.filter(v => !varFile(d.value.job, c.key, v)),
-    list: !found.length && Array.isArray(pTask.value?.vars?.[c.key]) ? list : []
-  }
+  const value = pTask.value?.vars?.[c.key]
+  const list = [value].flat()
+  const files = list.flatMap(v => fieldFile(d.value, c.key, v) || [])
+  return { ...c, files, texts: files.length ? list.filter(v => !fieldFile(d.value, c.key, v)) : Array.isArray(value) ? list : [] }
 }))
-function openVar (e: Entry) {
-  seen.value.field = e.path
-  const cut = e.path.indexOf(':')
-  const root = e.path.slice(0, cut) as Root
-  if (e.kind.startsWith('dir')) openFolder(root, e.path.slice(cut + 1)); else openFile(root, e.path.slice(cut + 1))
-}
 function openOutput (e: Entry) { seen.value.last = e.path; openFile('out', pTask.value.id + '/' + e.path) }
 </script>
 
@@ -74,10 +61,10 @@ function openOutput (e: Entry) { seen.value.last = e.path; openFile('out', pTask
 <template v-if="allCols.length">
   <h3 class="sec aux">{{ t('ui.task_panel.fields') }}</h3>
   <dl class="kv">
-    <template v-for="c in fields" :key="c.key"><dt>{{ tr(c.label) }}</dt><dd :class="{ vfiles: c.entries.length }">
-      <file-tree v-if="c.entries.length" :top="c.entries" :last="seen.field" @pick="openVar"></file-tree>
-      <ul v-if="c.texts.length || c.list.length" class="vlist"><li v-for="(v, i) in c.entries.length ? c.texts : c.list" :key="i">{{ v }}</li></ul>
-      <template v-else-if="!c.entries.length">{{ varText(pTask.vars?.[c.key]) || t('ui.task_panel.not_entered') }}</template>
+    <template v-for="c in fields" :key="c.key"><dt>{{ tr(c.label) }}</dt><dd :class="{ vfiles: c.files.length }">
+      <file-field v-if="c.files.length" :files="c.files" :last="seen.field" @open="p => { seen.field = p }"></file-field>
+      <ul v-if="c.texts.length" class="vlist"><li v-for="(v, i) in c.texts" :key="i">{{ v }}</li></ul>
+      <template v-else-if="!c.files.length">{{ varText(pTask.vars?.[c.key]) || t('ui.task_panel.not_entered') }}</template>
     </dd></template>
   </dl>
 </template>

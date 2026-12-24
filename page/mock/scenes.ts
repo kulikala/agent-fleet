@@ -2110,6 +2110,67 @@ scene('file-kinds', 'file: distinguish large / vanished / content not sent / out
   r.problems.push(...await settled())
 })
 
+scene('files', 'file: job-definition values that point to files are file rows, not task names, and nothing overlaps', {}, async r => {
+  mkdirSync(FILES, { recursive: true })
+  writeFileSync(join(FILES, 'request.md'), '# Request\n')
+  const LONG = 'a-folder-with-a-rather-long-name/another-folder-below-it/requests-of-the-week/'
+  const outside = (id: string) => `~/work/${LONG}${id}_request.md`
+  const row = (id: string) => mock.status().tasks.findIndex((x: Json) => x.id === id)
+  const changed = (id: string, vars: Json, after: string[]) => ({ [row(id)]: { ...mock.status().tasks[row(id)], vars, after } })
+  // Whether two elements of the panel cover each other
+  const overlaps = () => page.evaluate(() => {
+    const out: string[] = []
+    for (const box of document.querySelectorAll('aside .ev-fix, aside .hr > div, aside .fplace')) {
+      const parts = [...box.children].map(x => { const g = document.createRange(); g.selectNodeContents(x); return { text: x.textContent, own: x.getBoundingClientRect(), r: g.getBoundingClientRect() } })
+      for (const a of parts) for (const b of parts) if (a !== b && a.r.width && b.r.width && a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) out.push(`${a.text} / ${b.text}`)
+    }
+    return out
+  })
+  const clear = async (what: string) => {
+    for (const width of [1440, 700, 390]) {
+      await page.setViewportSize({ width, height: 1000 }); await frame()
+      const found = await overlaps()
+      if (found.length) r.problems.push(`${what}: texts overlap at width ${width}: ` + found.join(', '))
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 }); await frame()
+  }
+  try {
+    overlay({
+      job: { columns: ['request'], column_labels: { request: 'Request' } },
+      base: b => ({
+        ...b,
+        tasks: { ...b.tasks, ...changed('ok-04', { request: outside('ok-04') }, ['ok-05']), ...changed('ok-05', { request: PLACE + 'in/materials/request.md' }, []) },
+        events: { ...b.events, rows: [...b.events.rows, ...['ok-04', 'ok-05'].map(id => [new Date().toISOString(), 'w-alpha', 'pc-mock', 'task.resumed', id, ''])] }
+      })
+    })
+    await go('events')
+    const history = (id: string) => page.locator('main .evrow', { has: page.locator('button', { hasText: new RegExp(`^${id}$`) }) }).first()
+    await history('ok-04').waitFor({ timeout: 15000 })
+    await history('ok-04').click(); await opened()
+    if (await sideBody().locator('.ev-task .lnk').first().innerText() !== 'ok-04') r.problems.push('a path is used as the name of a task')
+    if (await sideBody().locator('.ev-task .fname').innerText() !== 'ok-04_request.md' || await sideBody().locator('.ev-task .cpath button').count() !== 1) r.problems.push('a file outside the folders is not a file row that can be copied')
+    await clear('history details')
+    await looks('event-file')
+    await page.keyboard.press('Escape')
+    await history('ok-05').click(); await opened()
+    await sideBody().locator('.ev-task .frow', { hasText: 'request.md' }).click()
+    if (!/materials\/request\.md/.test((await sideText(/request\.md/, 5000)).at(-1)!)) r.problems.push('a file below the input folder does not open')
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+    await go('tasks')
+    if (await taskRow('ok-04').locator('.cut', { hasText: /^ok-04_request\.md$/ }).count() !== 1) r.problems.push('the task table does not show the file by its name')
+    await taskRow('ok-05').locator('td.pin1').click(); await opened()
+    if (!/ok-04/.test(await sideBody().innerText())) r.problems.push('the task that waits for this one is not listed')
+    await clear('task details')
+    await looks('task-file', 'aside .hr')
+    await page.keyboard.press('Escape')
+  } finally {
+    overlay({ job: undefined, base: undefined })
+    await page.setViewportSize({ width: 1440, height: 1000 })
+  }
+  await reload(); await go('tasks')
+  r.problems.push(...await settled())
+})
+
 scene('files', 'file: not reaching the session and DB not writable', { written: true }, async r => {
   mkdirSync(FILES, { recursive: true })
   writeFileSync(join(FILES, 'unreached.txt'), 'content that arrived late')
