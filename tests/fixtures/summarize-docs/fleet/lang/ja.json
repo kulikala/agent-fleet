@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "code": "ja",
+    "name": "日本語"
+  },
+  "messages": {
+    "x.summarize-docs.rule": "規則",
+    "x.summarize-docs.limit": "上限",
+    "x.summarize-docs.tab": "品質",
+    "x.summarize-docs.document": "文書",
+    "x.summarize-docs.summarized": "要約した文書",
+    "x.summarize-docs.again": "失敗した分をもう一度要約",
+    "x.summarize-docs.stats": "文書の統計"
+  }
+}

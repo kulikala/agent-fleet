@@ -1,0 +1,7 @@
+#!/bin/sh
+# What the "Quality" tab shows besides the run's own values: a note and the rules a summary is held to.
+cat <<'END'
+{"tab": {"notes": "Each summary is checked for **length** and sources.",
+         "rules": {"columns": [{"label": "x.summarize-docs.rule"}, {"label": "x.summarize-docs.limit", "format": "number"}],
+                   "rows": [["lines", 40]]}}}
+END

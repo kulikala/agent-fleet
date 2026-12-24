@@ -1,0 +1,3 @@
+#!/bin/sh
+# Append the milestone on standard input to a file of this machine.
+cat >> "${XDG_STATE_HOME:-$HOME/.local/state}/summarize-docs-milestones.jsonl"

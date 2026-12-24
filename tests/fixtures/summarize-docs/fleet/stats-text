@@ -1,0 +1,3 @@
+#!/bin/sh
+# Turn a .stats file (words separated by NUL bytes) into text.
+tr '\0' ' ' < "$1"

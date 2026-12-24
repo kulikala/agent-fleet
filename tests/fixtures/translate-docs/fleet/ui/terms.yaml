@@ -1,0 +1,6 @@
+- {id: target, where: task, label: x.translate-docs.target, value: '{path}'}
+- id: terms
+  where: tab
+  label: x.translate-docs.tab
+  blocks:
+    - {kind: table, rows: task, columns: [id, target]}

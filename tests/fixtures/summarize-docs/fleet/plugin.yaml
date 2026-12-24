@@ -1,0 +1,3 @@
+name: summarize-docs
+requires: '>=0.1'
+runs: ['summarize-*']

@@ -1,0 +1,3 @@
+# Keep the milestones of summarize runs on this machine.
+command: ./record-milestone
+kinds: [work_completed, work_stopped]

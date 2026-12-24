@@ -1,0 +1,12 @@
+{
+  "meta": {"code": "en", "name": "English"},
+  "messages": {
+    "x.summarize-docs.rule": "Rule",
+    "x.summarize-docs.limit": "Limit",
+    "x.summarize-docs.tab": "Quality",
+    "x.summarize-docs.document": "Document",
+    "x.summarize-docs.summarized": "Documents summarized",
+    "x.summarize-docs.again": "Summarize the failed ones again",
+    "x.summarize-docs.stats": "Document statistics"
+  }
+}

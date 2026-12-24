@@ -1,0 +1,1 @@
+command: 'cat >> "${XDG_STATE_HOME:-$HOME/.local/state}/translate-docs-milestones.jsonl"'

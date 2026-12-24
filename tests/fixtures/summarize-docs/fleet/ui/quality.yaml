@@ -1,0 +1,13 @@
+- {id: document, where: task, label: x.summarize-docs.document, value: '{path}'}
+- {id: summarized, where: overview, label: x.summarize-docs.summarized, format: number, value: '{done}'}
+- id: quality
+  where: tab
+  label: x.summarize-docs.tab
+  icon: BadgeCheck
+  command: ./quality-report
+  blocks:
+    - {kind: values, items: [summarized]}
+    - {kind: table, rows: task, columns: [id, state, document]}
+    - {kind: markdown, id: notes}
+    - {kind: table, rows: command, id: rules}
+    - {kind: action, label: x.summarize-docs.again, text: Summarize the failed documents again}

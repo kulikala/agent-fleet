@@ -1,0 +1,5 @@
+id: stats
+label: x.summarize-docs.stats
+match: ['*.stats']
+command: ./stats-text
+as: text
