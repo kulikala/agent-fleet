@@ -1,0 +1,23 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "agent-fleet",
+  "description": "Claude Code marketplace for agent-fleet",
+  "owner": {
+    "name": "Kaz Namba"
+  },
+  "plugins": [
+    {
+      "name": "agent-fleet",
+      "description": "Splits many similar tasks across coding agents and shell commands on one or more machines that share a folder, with a progress page you can send requests from.",
+      "version": "0.1.0",
+      "author": {
+        "name": "Kaz Namba"
+      },
+      "source": "./",
+      "category": "development",
+      "homepage": "https://github.com/kulikala/agent-fleet",
+      "repository": "https://github.com/kulikala/agent-fleet",
+      "license": "MIT"
+    }
+  ]
+}
