@@ -1,7 +1,7 @@
 {
   "name": "agent-fleet",
   "description": "Splits many similar tasks across coding agents and shell commands on one or more machines that share a folder, with a progress page you can send requests from.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "skills": "./skills/",
   "author": {
     "name": "Kaz Namba"
