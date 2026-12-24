@@ -1,0 +1,30 @@
+{
+  "name": "agent-fleet-page",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "node24": "node -e \"if (+process.versions.node.split('.')[0] < 24) { console.error('The agent-fleet page needs Node.js 24 or later to build and check (found ' + process.version + ')'); process.exit(1) }\"",
+    "build": "npm run -s node24 && vite build --logLevel warn && node scripts/assemble.ts && node scripts/check-lang.ts",
+    "check": "npm run -s node24 && vue-tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.tools.json && node scripts/check-lang.ts",
+    "mock": "bash mock/run.sh"
+  },
+  "dependencies": {
+    "@lucide/vue": "1.94.0",
+    "dompurify": "3.5.1",
+    "marked": "18.4.2",
+    "vue": "3.5.47"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "24.19.5",
+    "@vitejs/plugin-vue": "6.1.1",
+    "playwright-core": "1.66.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3",
+    "vite": "8.4.4",
+    "vue-tsc": "3.4.4"
+  }
+}

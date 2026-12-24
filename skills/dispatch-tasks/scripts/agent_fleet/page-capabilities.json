@@ -1,0 +1,14 @@
+{
+  "db": {
+    "rules": [
+      { "path": "runs", "read": "view", "write": "owner" },
+      { "path": "requests", "read": "owner", "write": "owner" },
+      { "path": "requests/{self}", "read": "view", "write": "interact" },
+      { "path": "status", "read": "owner", "write": "owner" },
+      { "path": "status/{self}", "read": "view", "write": "owner" }
+    ]
+  },
+  "assets": {},
+  "user": {},
+  "comments": {}
+}
