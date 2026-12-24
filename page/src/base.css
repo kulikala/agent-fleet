@@ -117,7 +117,7 @@ body {
   .side .ev-fix { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   .side .ev-c2 { margin-top: 4px; }
   .side .ev-c2 + .ev-c1 { margin-top: 14px; }
-  .side .ev-fix .ev-desc, .side .ev-task { display: block; overflow: visible; }
+  .side .ev-fix .ev-desc { display: block; overflow: visible; }
   .side .ev-fix .ev-desc { margin-top: 4px; font-size: 13px; }
   .side .ev-lbl { font-size: 12px; }
   .side .ev-lbl + .ev-c2 { margin-top: 0; }
