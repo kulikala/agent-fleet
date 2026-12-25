@@ -514,7 +514,7 @@ export async function startMock (opts: MockOptions = {}) {
     },
     async handle (req: Json) {
       if (req.kind !== 'comment') return
-      if (!/^agent-fleet ops [A-Za-z0-9_-]+ --open$/.test(req.text)) say('error', 'unexpected message: ' + req.text)
+      if (!/^agent-fleet ops [A-Za-z0-9_-]+ --open \(dispatch-tasks skill: make sure the page's updater runs\)$/.test(req.text)) say('error', 'unexpected message: ' + req.text)
       wakeSession('message from the page', fleet.delays.pickup)
     },
     busy: () => queued > 0 || called || !!ok,

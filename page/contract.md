@@ -110,7 +110,7 @@ The page writes `requests/<viewer id>` as `{<request id>: {run, kind, target, ar
 
 `usage_cap` is `"none"` or `{five_hour?, seven_day?}`, each 50–95; `seven_day` may be `"spread"` (a daily share). `text` is at most 4000 characters.
 
-After writing, the owner's page sends the comment `agent-fleet ops <run id> --open` to Claude to wake the session. Without a database or a reachable session, the page offers text to paste: first line `agent-fleet ops/1`, instructions, then one JSON request per line, with `slug` and `viewer` when known.
+After writing, the owner's page sends a comment that starts with `agent-fleet ops <run id> --open` to Claude to wake the session. Without a database or a reachable session, the page offers text to paste: first line `agent-fleet ops/1`, instructions, then one JSON request per line, with `slug` and `viewer` when known.
 
 ## Replies
 

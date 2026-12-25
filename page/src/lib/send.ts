@@ -172,7 +172,8 @@ async function checkWake (): Promise<string> {
 }
 async function wake (run: string): Promise<string> {
   if (await checkWake() !== 'available') return conn.wake
-  const text = `agent-fleet ops ${run} --open`
+  // The session may no longer have the skill in its context, so the comment names it and what to do
+  const text = `agent-fleet ops ${run} --open (dispatch-tasks skill: make sure the page's updater runs)`
   const fresh = async () => cm.sendToClaude({ anchor: await cm.anchorFor(document.querySelector('header') || document.body), text })
   try {
     const id = threads.get(run)
