@@ -64,6 +64,21 @@ def _hold_lock(path, env, message):
 # A process is told apart by its pid and its start time (osdeps.py), so that a reused pid is never stopped
 identity = osdeps.identity
 stop_process = osdeps.stop_group
+STOP_SECONDS = 15   # how long a run that was asked to end in the engine's own way may take
+
+
+def stop_child(engine, child):
+    """End a run. An engine that can end it itself is asked first, so that the session can be continued; whatever is
+    still there afterwards is stopped with its process group. True when it was stopped or had already ended."""
+    if osdeps.same(child.identity):
+        session = engine.collect(child.output_text()).get('session')
+        if session and engine.stop(session):
+            end = time.monotonic() + STOP_SECONDS
+            while osdeps.same(child.identity) and time.monotonic() < end:
+                time.sleep(.05)
+            if not osdeps.same(child.identity):
+                return True
+    return stop_process(child.identity)
 
 
 def _write(path, data):
@@ -474,7 +489,7 @@ def supervise(q, runner, dry_run=False, only=None, max_new=None, until=None,
                 # stop runs whose claim failed or moved to another generation. The task state belongs to the current owner, so nothing is appended for it.
                 for child in [c for c in children if c.id in q.lost]:
                     if child.identity:
-                        stop_process(child.identity)
+                        stop_child(engines.of(config), child)
                     child.process.wait()
                     child.close()
                     children.remove(child)
@@ -543,7 +558,7 @@ def supervise(q, runner, dry_run=False, only=None, max_new=None, until=None,
                 elapsed = now - child.began
                 reason = msg('msg.memo.stop.supervisor') if stopped and not preserve_children else (msg('msg.memo.stop.usage_cap') if at_cap else (msg('msg.memo.stop.timeout') if elapsed >= q.job.get('limits', {}).get('timeout_minutes', 720) * 60 else ''))
                 if reason and child.process.poll() is None:
-                    if child.identity and stop_process(child.identity):
+                    if child.identity and stop_child(engines.of(config), child):
                         child.stop_reason = reason
                 rc = child.process.poll()
                 # cost and tokens so far go into the heartbeat (not into events)
@@ -653,7 +668,7 @@ def supervise(q, runner, dry_run=False, only=None, max_new=None, until=None,
                 child.close()
                 continue
             if child.identity:
-                stop_process(child.identity)
+                stop_child(engines.of(config), child)
             child.process.wait()
             child.close()
             slots.release(account, child_identity=child.identity)

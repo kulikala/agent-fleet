@@ -1,6 +1,8 @@
 """sidecar-agent: runs Claude Code with one of several account tokens. The worker's `account` names the token."""
 import json
+import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -9,6 +11,24 @@ from ... import config, usagelib
 from ...i18n import msg, t
 from . import AUTH, EFFORT, INTERRUPTED, LIMIT, MODEL, Engine, text_field
 from .claude import PROBE_PROMPT, PROBE_SECONDS, reason
+
+
+def home():
+    """The folder where sidecar-agent keeps its records."""
+    return Path(os.environ.get('SIDECAR_AGENT_HOME') or Path.home() / '.sidecar-agent').expanduser()
+
+
+def recorded(session):
+    """Can sidecar-agent continue this session? It finds a session only in its usage records, which it writes when a run
+    ends: a run that was killed, or cut off by a restart of the machine, is not there."""
+    for line in usagelib._lines(home() / 'usage.jsonl'):
+        if session in line:
+            try:
+                if json.loads(line).get('session_id') == session:
+                    return True
+            except (ValueError, AttributeError):
+                continue
+    return False
 
 
 def _ledger(path, names, now):
@@ -34,9 +54,9 @@ def _ledger(path, names, now):
 def usage(account, runs=None, aliases=(), now=None, ledger=None):
     """The newest value of every window of one account, from the rate_limit_event records of its runs and usage.jsonl."""
     now = time.time() if now is None else now
-    roots = [Path.home() / '.sidecar-agent/runs'] if runs is None else [Path(x) for x in runs]
+    roots = [home() / 'runs'] if runs is None else [Path(x) for x in runs]
     if ledger is None and runs is None:
-        ledger = Path.home() / '.sidecar-agent/usage.jsonl'
+        ledger = home() / 'usage.jsonl'
     names = {account, *aliases}
     records = _ledger(ledger, names, now) if ledger else []
     for root in roots:
@@ -118,7 +138,15 @@ class Sidecar(Engine):
         return self._command(ctx, '')
 
     def resume(self, ctx, session):
-        return self._command(ctx, session)
+        # The prompt of a re-run holds the whole request, so a run whose session is lost starts over instead of failing
+        return self._command(ctx, session if recorded(session) else '')
+
+    def stop(self, session):
+        # Ending the processes would end sidecar-agent before it records the run, and the session could not be continued
+        try:
+            return subprocess.run([*self.prefix(), 'stop', session], capture_output=True, stdin=subprocess.DEVNULL, timeout=10).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
 
     def classify(self, rc, output, elapsed, quick_seconds=180):
         if rc == 5:

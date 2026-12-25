@@ -210,6 +210,13 @@ class Engine:
             return QUICK
         return FAILED
 
+    # ---- stopping ----
+
+    def stop(self, session):
+        """Ask a running run to end in the engine's own way, so that its session can be continued. True when it was
+        asked; it then has a few seconds to end before its processes are stopped. By default they are stopped at once."""
+        return False
+
     # ---- usage ----
 
     def usage(self, runner, local_paths=()):

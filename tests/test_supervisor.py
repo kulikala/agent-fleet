@@ -12,7 +12,7 @@ import pytest
 import yaml
 
 from helpers import SCRIPTS, make, status
-from agent_fleet import engines, i18n
+from agent_fleet import engines, i18n, supervisor
 from agent_fleet.queue import Queue
 from agent_fleet.plugins.engines import codex, sidecar
 from agent_fleet.supervisor import supervise, identity, stop_process, _snapshot, _limited, _finished, selfcheck
@@ -141,6 +141,8 @@ def test_command_builds_resume_without_starting_agent(tmp_path, monkeypatch):
     assert cmd[:4] == ['codex', 'exec', 'resume', 'session-123']
     cmd = engines.command(q, {'engine': 'claude', 'account': 'login'}, task, tmp_path)
     assert '--resume' in cmd
+    monkeypatch.setenv('SIDECAR_AGENT_HOME', str(tmp_path))
+    (tmp_path / 'usage.jsonl').write_text('{"session_id": "session-123"}\n')
     cmd = engines.command(q, {'engine': 'sidecar', 'account': 'token-a'}, task, tmp_path, tmp_path/'prompt.md')
     assert ['run', '--json', '--account'] == cmd[cmd.index('run'):cmd.index('run') + 3]
     assert cmd[cmd.index('--model') + 1] == 'sonnet'
@@ -292,6 +294,61 @@ def test_sidecar_exit_status_without_log_regex(tmp_path, monkeypatch, exit_code,
     child = types.SimpleNamespace(id=task['id'], began=100., stop_reason='', output_text=lambda: '')
     assert _finished(q, runner, child, exit_code, tmp_path, 110.) == hold
     assert q.states()[0]['state'] == state
+
+
+SIDECAR = """#!{python}
+# Stands in for sidecar-agent: a run is recorded only when it ends, and only a recorded session can be continued
+import json, os, pathlib, signal, sys, time
+home, args = pathlib.Path(os.environ['SIDECAR_AGENT_HOME']), sys.argv[1:]
+log, pid = home / 'usage.jsonl', home / 'child.pid'
+known = log.read_text() if log.exists() else ''
+if args[0] == 'stop':
+    if {deaf}:
+        sys.exit(0)
+    os.kill(int(pid.read_text()), signal.SIGTERM)
+    sys.exit(0)
+old = args[args.index('--resume') + 1] if '--resume' in args else ''
+if old and old not in known:
+    sys.exit(print('No run with session ID is in the usage records.', file=sys.stderr) or 2)
+with open(home / 'calls', 'a') as calls:
+    calls.write('resume ' if old else 'new ')
+first = len((home / 'calls').read_text().split()) == 1
+sid = old or f's-{{os.getpid()}}'
+child = os.fork()
+if not child:
+    time.sleep(30 if first else 0)
+    os._exit(0)
+pid.write_text(str(child))
+print(f'Session ID: {{sid}}.', file=sys.stderr, flush=True)
+_, status = os.waitpid(child, 0)
+with open(log, 'a') as records:
+    records.write(json.dumps({{'session_id': sid}}) + chr(10))
+sys.exit(5 if status else 0)
+"""
+
+
+@pytest.mark.parametrize('deaf,calls', [(False, ['new', 'resume']), (True, ['new', 'new'])])
+def test_a_sidecar_run_stopped_at_the_cap_goes_on_afterwards(tmp_path, monkeypatch, deaf, calls):
+    """The run is ended through sidecar-agent, which keeps the session. When its processes had to be stopped, the session
+    is lost and the task starts over; it does not fail."""
+    home = tmp_path / 'sidecar'
+    home.mkdir()
+    tool = tmp_path / '.fleet-bin' / 'sidecar-agent'
+    tool.write_text(SIDECAR.format(python=sys.executable, deaf=deaf))
+    monkeypatch.setenv('SIDECAR_AGENT_HOME', str(home))
+    monkeypatch.setattr(supervisor, 'STOP_SECONDS', .3 if deaf else 15)
+    q = make_queue(tmp_path, monkeypatch, tasks={'list': [{'id': 'task-1'}]}, done={}, limits={'retries': 0},
+                   runners=[{'name': 'worker', 'host': 'host1', 'engine': 'sidecar', 'account': 'token-a', 'usage_cap': {'five_hour': 80}}])
+    capped = []
+
+    def reader(runner):
+        if not capped and (home / 'child.pid').exists() and any('Session ID' in p.read_text() for p in q.local_dir.glob('*/*/stderr.log')):
+            capped.append(1)
+            return {'five_hour': {'pct': 90, 'resets': time.time() + 100}, 'seven_day': {'pct': 0, 'resets': time.time() + 100}}
+        return {'five_hour': {'pct': 1, 'resets': time.time() + 100}, 'seven_day': {'pct': 0, 'resets': time.time() + 100}}
+    supervise(q, 'worker', usage_reader=reader, usage_every=0, poll_seconds=.05, max_cycles=600)
+    assert (home / 'calls').read_text().split() == calls
+    assert [(t['state'], t['attempt']) for t in q.states()] == [('done', 2)]
 
 
 def test_claude_login_usage_reads_own_stdout_only(tmp_path, monkeypatch):

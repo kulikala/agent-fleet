@@ -100,6 +100,9 @@ def test_fresh_and_resumed_command_lines_of_every_built_in_engine(tmp_path, monk
     cmd = engines.command(q, {'engine': 'sidecar', 'account': 'token-a'}, fresh, local, prompt)
     assert cmd[0].endswith('sidecar-agent') and cmd[1:5] == ['run', '--json', '--account', 'token-a'] and cmd[-2:] == ['-f', str(prompt)]
     assert cmd[cmd.index('--cwd') + 1] == work and cmd[cmd.index('--model') + 1] == 'sonnet' and '--resume' not in cmd
+    monkeypatch.setenv('SIDECAR_AGENT_HOME', str(tmp_path))
+    assert '--resume' not in engines.command(q, {'engine': 'sidecar', 'account': 'token-a'}, again, local, prompt)   # a session it does not know: start over
+    (tmp_path / 'usage.jsonl').write_text('broken s-9\n{"session_id": "s-9"}\n')
     cmd = engines.command(q, {'engine': 'sidecar', 'account': 'token-a', 'model': 'opus', 'effort': 'high'}, again, local, prompt)
     assert cmd[cmd.index('--resume') + 1] == 's-9' and cmd[cmd.index('--model') + 1] == 'opus' and cmd[cmd.index('--effort') + 1] == 'high'
 
