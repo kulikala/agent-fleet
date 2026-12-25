@@ -26,7 +26,9 @@ WORKER_KINDS = {'worker.start', 'worker.stop', 'worker.release', 'worker.unrelea
 TASK_KINDS = {'task.priority', 'task.pin', 'task.skip', 'task.unskip', 'task.retry', 'task.rerun'}
 PAGE_KINDS = {'alert.resolve'}
 RUN_KINDS = {'run.set'}   # a setting of the run itself: language
-USAGE_KINDS = {'usage.refresh'}   # each machine that has workers re-reads the usage of its workers whose values are old
+# Handled by usage.refresh() on each machine that has workers. usage.refresh re-reads the usage values that are old; fleet.refresh
+# re-reads all of them, after the periodic step has looked at the machine's workers and tasks
+USAGE_KINDS = {'usage.refresh', 'fleet.refresh'}
 AGENT_KINDS = {'request', 'comment'}
 KINDS = FLEET_KINDS | WORKER_KINDS | TASK_KINDS | PAGE_KINDS | USAGE_KINDS | AGENT_KINDS | RUN_KINDS
 OPEN_STATES = {'requested', 'accepted'}
@@ -373,7 +375,7 @@ class Store:
             raise Rejected(msg('msg.op.other_run', run=op['run']))
         if q.overlay()['closed'] and kind not in AGENT_KINDS | PAGE_KINDS:
             raise Rejected(msg('msg.op.run_closed'))
-        if kind in USAGE_KINDS and not any(not r.get('released') and engines.reads_usage(r, q) for r in runners.values()):
+        if kind == 'usage.refresh' and not any(not r.get('released') and engines.reads_usage(r, q) for r in runners.values()):
             raise Rejected(msg('msg.op.no_usage_worker'))
         if kind == 'run.set' and args['language'] and args['language'] not in i18n.packs():
             # the page of the run is written from this machine's packs: a language it does not have would not show
@@ -480,7 +482,7 @@ class Store:
     def confirmers(self, op, runners=None):
         """The names of the machines that confirm this request."""
         runners = runners if runners is not None else self.q.runners()
-        if op['kind'] in FLEET_KINDS:
+        if op['kind'] in FLEET_KINDS or op['kind'] == 'fleet.refresh':
             return sorted({r['host'] for r in runners if not r.get('released')})
         if op['kind'] in USAGE_KINDS:
             return sorted({r['host'] for r in runners if not r.get('released') and engines.reads_usage(r, self.q)})
@@ -510,7 +512,8 @@ class Store:
                 # even if one machine failed to read, keep it open until the others have finished reading
                 state = 'accepted' if waiting else 'failed' if failed else 'applied'
                 told = i18n.join([r['text'] for r in failed or recs if r.get('text')], 'msg.op.results')
-                text = msg('msg.op.reading_usage', hosts=', '.join(waiting)) if waiting else told or msg('msg.op.no_target_worker')
+                reading = 'msg.op.reading_usage' if op['kind'] == 'usage.refresh' else 'msg.op.waiting_hosts'
+                text = msg(reading, hosts=', '.join(waiting)) if waiting else told or msg('msg.op.no_target_worker')
             else:
                 state = 'failed' if failed else 'accepted' if waiting or not recs else 'applied'
                 if state == 'accepted':

@@ -304,7 +304,7 @@
   "cli.start.go.help": "続けて Fleet を起動する（fleet.start）",
   "cli.start.dry_run.help": "台帳に書き込まずに内容を確認する",
   "cli.runs.help": "台帳のジョブ",
-  "cli.usage.help": "ローカル PC のワーカーの使用率を再読み込みする依頼（usage.refresh）を処理する（依頼を受け付けた後に、自動で実行される）",
+  "cli.usage.help": "ローカル PC のワーカーの使用率を再読み込みする依頼（usage.refresh、fleet.refresh）を処理する（依頼を受け付けた後に、自動で実行される）",
   "cli.tend.help": "ローカル PC の定期処理を 1 回実行する",
   "cli.tend.dry_run.help": "ワーカーを起動せず、台帳とイベントの保存先に書き込まない",
   "cli.tend.loop.help": "すべてのジョブに対する定期処理を繰り返す（タイマーを使えない PC で、タイマーの代わりにする）",

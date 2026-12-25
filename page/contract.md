@@ -92,7 +92,7 @@ The page writes `requests/<viewer id>` as `{<request id>: {run, kind, target, ar
 
 | Kind | `target` | `args`, `text` |
 |---|---|---|
-| `fleet.start`, `fleet.stop`, `fleet.close` | | |
+| `fleet.start`, `fleet.stop`, `fleet.close`, `fleet.refresh` | | |
 | `worker.start`, `worker.stop`, `worker.release`, `worker.unrelease` | worker | |
 | `worker.set` | worker | any of `concurrency` (1–32), `usage_cap`, `label`, `account`, engine fields |
 | `worker.add` | new name | `host`, `engine`, and optionally `concurrency`, `usage_cap`, `label`, `account`, `model`, `effort`, engine fields |

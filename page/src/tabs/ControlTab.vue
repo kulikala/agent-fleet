@@ -25,7 +25,7 @@ const { usageOf, fleetMark, fleetPhase, runPhase, activeRunners, closed, lockRea
               <div class="min-w-0">
                 <div class="text-[13px] font-bold muted">{{ t('ui.control_tab.state') }}</div>
                 <div class="fleet-state" :class="fleetMeta.tone"><s-ic :n="fleetMeta.ic" big></s-ic>{{ tr(fleetMeta.label) }}</div>
-                <div v-if="fleetMark?.key === 'applied' || openOps.some(o => o.kind === 'fleet.start' || o.kind === 'fleet.stop' || o.kind === 'fleet.close')" class="mt-1"><pend-mark :m="fleetMark"></pend-mark></div>
+                <div v-if="fleetMark?.key === 'applied' || openOps.some(o => o.kind.startsWith('fleet.'))" class="mt-1"><pend-mark :m="fleetMark"></pend-mark></div>
                 <div v-xfade class="hline xf mt-1 text-[13px] muted tabular-nums">{{ t('ui.control_tab.summary', { alive: activeRunners.filter(r => r.alive).length, active: activeRunners.length, running: counts.running || 0 }) }}</div>
               </div>
               <div v-if="!locked" class="flex flex-wrap items-center gap-2">

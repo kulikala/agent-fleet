@@ -47,7 +47,7 @@ export function runKey (r: any): string {
 
 // Kinds of requests sent from the page (shown on the requests tab and in the panels)
 export const OP_KIND_KEYS = [
-  'fleet.start', 'fleet.stop', 'fleet.close',
+  'fleet.start', 'fleet.stop', 'fleet.close', 'fleet.refresh',
   'worker.start', 'worker.stop', 'worker.release', 'worker.unrelease', 'worker.set', 'worker.add',
   'task.priority', 'task.pin', 'task.skip', 'task.unskip', 'task.retry', 'task.rerun',
   'usage.refresh', 'alert.resolve', 'run.set', 'request', 'comment'

@@ -2397,6 +2397,22 @@ scene('send-failures', 'view without the DB (use(db) is null): hand over by past
   r.problems.push(...await settled())
 })
 
+scene('fleet', 'fleet.refresh: refresh the status from the Fleet menu', {}, async r => {
+  await go('control')
+  const item = page.locator('.dd-list [role=menuitem]', { hasText: U('ui.op_kind.fleet.refresh') })
+  await page.locator('.fleet-hero button.more').click()
+  await shot('fleet-menu')
+  await item.click()
+  if (!await until(async () => await page.locator('.fleet-hero .pend').count() > 0, 5000, 50)) r.problems.push('the Fleet state shows no progress of the request')
+  await page.locator('.fleet-hero button.more').click()
+  if (await item.getAttribute('aria-disabled') !== 'true') r.problems.push('the item can be pressed again while the request is on its way')
+  await page.keyboard.press('Escape')
+  if (!await until(() => replyTo(mock.owner, o => o.kind === 'fleet.refresh')?.state === 'applied', 40000, 150)) r.problems.push('the request was not applied')
+  // The mark goes away when a status that includes the request arrives
+  if (!await until(async () => await page.locator('.fleet-hero .pend').count() === 0, 40000, 150)) r.problems.push('no new status arrived after the request')
+  r.problems.push(...await settled())
+})
+
 scene('fleet', 'fleet.close: close the run', {}, async r => flow(r, {
   tab: 'control',
   act: async () => { await page.locator('.fleet-hero button.more').click(); await page.locator('.dd-list [role=menuitem]', { hasText: U('ui.fleet.menu.close_run') }).click(); await confirmPanel() },

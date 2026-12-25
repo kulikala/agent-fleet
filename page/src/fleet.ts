@@ -494,6 +494,9 @@ function createFleet (sets: DataSet[]) {
     if ((d.value?.runners || []).some(r => reloadOf(r)?.key === 'wait')) { say(msg('ui.fleet.note.busy')); return }
     send('usage.refresh')
   }
+  // Refresh the state of the Fleet: every machine looks at its workers and reads their usage again. While one request is on its way
+  // another is not sent, but a machine that does not answer blocks it for no longer than RELOAD_MS
+  const refreshing = computed(() => ops.value.some(o => o.kind === 'fleet.refresh' && (o.st === 'unsent' || ((isOpen(o) || unshown(o)) && now.value - (Date.parse(o.at) || 0) <= RELOAD_MS))))
   // Provisional rows that list an add request just sent before it reaches the status: adding a worker (worker.add) and running a task again (task.rerun, next to the original).
   // Shown while the request is open, and while it is applied but the status has no real row yet. Once the status has a row with the same name or ID, the provisional row is not shown.
   // Rejected and failed requests show their reason on the row and disappear after 3 minutes. Provisional rows cannot be operated (inert)
@@ -845,7 +848,7 @@ function createFleet (sets: DataSet[]) {
       [t('ui.fleet.confirm.row.actions'), t('ui.fleet.confirm.close.actions')],
       [t('ui.fleet.confirm.row.undo'), t('ui.fleet.confirm.close.undo')]] }), { run: () => send('fleet.close') })
   }
-  const fleetMenu = computed(() => locked.value ? [] : [{ label: t('ui.fleet.menu.close_run'), danger: true, title: t('ui.fleet.menu.close_run_title'), run: confirmClose }])
+  const fleetMenu = computed(() => locked.value ? [] : [{ label: t('ui.op_kind.fleet.refresh'), title: t('ui.fleet.menu.refresh_title'), disabled: refreshing.value ? BUSY() : '', run: () => send('fleet.refresh') }, { label: t('ui.fleet.menu.close_run'), danger: true, title: t('ui.fleet.menu.close_run_title'), run: confirmClose }])
 
   // Adding tasks: the text is sent to the agent as a request. The agent adds tasks to match the job definition
   const tq = reactive({ text: '', sent: '' })

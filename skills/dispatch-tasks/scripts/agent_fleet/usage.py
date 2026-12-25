@@ -1,4 +1,4 @@
-"""Collect the usage of workers that are not running, and handle reload requests from the page (usage.refresh).
+"""Collect the usage of workers that are not running, and handle reload requests from the page (usage.refresh, fleet.refresh).
 
 A running supervisor reads its worker's usage itself, and always reads again at start before taking a task, so the
 interval here only decides how fresh the display is. A call uses one model request, so workers of the same account share
@@ -81,7 +81,7 @@ def waiting(q):
     """Reload requests for which this machine has not written a result yet."""
     store = ops.Store(q)
     results, runners = store.results(), q.runners()
-    return [op for op in store.accepted() if op['kind'] == 'usage.refresh' and q.host in store.confirmers(op, runners)
+    return [op for op in store.accepted() if op['kind'] in ops.USAGE_KINDS and q.host in store.confirmers(op, runners)
             and not any(r.get('host') == q.host for r in results.get(op['id'], []))]
 
 
@@ -104,8 +104,8 @@ def _reread(q, runner, previous, since):
 
 
 def refresh(q):
-    """Read again every worker of this machine whose value was old when requested, and record a result per request. Return
-    the IDs of the requests answered. Does nothing while another process is reading."""
+    """Read again every worker of this machine whose value was old when requested (fleet.refresh: every worker), and record a
+    result per request. Return the IDs of the requests answered. Does nothing while another process is reading."""
     folder = config.state_dir() / 'usage'
     folder.mkdir(parents=True, exist_ok=True)
     done = []
@@ -123,7 +123,7 @@ def refresh(q):
             since = min(_when(op['taken_at']) for op in found)
             mine = [r for r in q.runners() if r['host'] == q.host and readable(r)]
             usages = {r['name']: _current(q, r)[1] for r in mine}
-            asked = {op['id']: [r['name'] for r in mine if outdated(usages[r['name']], _when(op['requested_at']) or _when(op['taken_at']))] for op in found}
+            asked = {op['id']: [r['name'] for r in mine if op['kind'] == 'fleet.refresh' or outdated(usages[r['name']], _when(op['requested_at']) or _when(op['taken_at']))] for op in found}
             names = set() if closed else {name for some in asked.values() for name in some}
             errors = {}
             with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
@@ -138,19 +138,21 @@ def refresh(q):
                     except (OSError, ValueError, RuntimeError) as exc:
                         errors[runner['name']] = str(exc)[:200] or type(exc).__name__
             for op in found:
+                everything = op['kind'] == 'fleet.refresh'
                 some = [name for name in asked[op['id']] if name in names]
                 failed = [name for name in some if errors.get(name)]
                 if closed:
                     text = msg('msg.usage.run_closed')
                 elif not some:
-                    text = msg('msg.usage.none_outdated', host=q.host)
+                    text = msg('msg.op.confirmed_on' if everything else 'msg.usage.none_outdated', host=q.host)
                 elif failed:
                     listed = i18n.join([msg('msg.usage.failed_worker', name=name, reason=i18n.clip(errors[name], 100)) for name in failed[:5]])
                     text = (msg('msg.usage.failed_more', workers=listed, more=msg('msg.usage.and_more', count=len(failed) - 5))
                             if len(failed) > 5 else msg('msg.usage.failed', workers=listed))
                 else:
                     text = msg('msg.usage.read', count=len(some), host=q.host)
-                ops.Store(q).record(op['id'], 'failed' if failed else 'applied', text)
+                # the state itself is refreshed even when a usage cannot be read; the worker shows that
+                ops.Store(q).record(op['id'], 'failed' if failed and not everything else 'applied', text)
                 done.append(op['id'])
 
 

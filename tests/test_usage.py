@@ -204,6 +204,40 @@ def test_request_ends_when_there_is_nothing_to_read(begin, calls):
     assert ask(closed)['state'] == 'rejected'
 
 
+def test_fleet_refresh_reads_every_worker_and_waits_for_every_machine(begin, calls, monkeypatch, tmp_path):
+    shell = {'name': 's', 'host': 'pc-b', 'engine': 'shell'}
+    run_id = begin(claude('a1'), claude('a2', account='token-2'), shell)
+    beat(run_id, 'a1', ago=10)                                                 # not old: usage.refresh would leave them
+    beat(run_id, 'a2', ago=10)
+    calls.reasons = {'a2': 'login required'}
+    done = dispatcher.operate(run_id, 'fleet.refresh')['ops'][0]
+    assert sorted(calls) == ['a1', 'a2'] and shown(run_id)['a1']['five_hour']['pct'] == 50
+    assert done['state'] == 'accepted' and row(run_id, done['id'])['result'] == msg('msg.op.waiting_hosts', hosts='pc-b')
+    assert dispatcher.snapshot_data(run_id)[1]['fleet'] == 'idle'              # it starts and stops nothing
+    use(monkeypatch, tmp_path, 'pc-b')
+    dispatcher.tend(run_id)                                                    # a machine whose workers have no usage answers too
+    last = row(run_id, done['id'])
+    assert last['state'] == 'applied' and 'a2 (login required)' in i18n.render(last['result']) and 'pc-b' in i18n.render(last['result'])
+    with pytest.raises(ValueError):
+        dispatcher.operate(run_id, 'fleet.refresh', ['a1'])
+    dispatcher.operate(run_id, 'fleet.close')
+    assert dispatcher.operate(run_id, 'fleet.refresh')['ops'][0]['state'] == 'rejected'
+
+
+def test_fleet_refresh_updates_the_page_even_when_nothing_changed(begin, calls):
+    run_id = begin({'name': 's', 'host': 'pc-a', 'engine': 'shell'})
+    page.register_page('page-1', owner='u_owner', add=[run_id])
+    db = Artifact()
+    db.apply('page-1')
+    before = db.status(run_id)['generated']
+    item = {'run': run_id, 'kind': 'fleet.refresh', 'target': '', 'args': {}, 'text': '', 'at': iso(time.time())}
+    db.apply('page-1', {'u_owner': {'op-owner-0001': item}})
+    db.apply('page-1')
+    after = db.status(run_id)
+    assert db.data('status/u_owner')['op-owner-0001']['state'] == 'applied'
+    assert after['generated'] > before and 'op-owner-0001' in after['applied']
+
+
 def test_accepting_does_not_wait_for_the_reading(begin, calls, monkeypatch):
     run_id = begin(claude('w'))
     beat(run_id, 'w')

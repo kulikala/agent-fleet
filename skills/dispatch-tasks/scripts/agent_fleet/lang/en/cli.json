@@ -311,7 +311,7 @@
   "cli.start.go.help": "then start Fleet (fleet.start)",
   "cli.start.dry_run.help": "check the content without writing to the ledger",
   "cli.runs.help": "the runs in the ledger",
-  "cli.usage.help": "handle the requests to read the usage of this machine's workers again (usage.refresh); runs by itself after a request is accepted",
+  "cli.usage.help": "handle the requests to read the usage of this machine's workers again (usage.refresh, fleet.refresh); runs by itself after a request is accepted",
   "cli.tend.help": "run the periodic step of this machine once",
   "cli.tend.dry_run.help": "start no worker and write to neither the ledger nor the event ledger",
   "cli.tend.loop.help": "repeat the step over all runs (in place of a timer on a machine that cannot use one)",

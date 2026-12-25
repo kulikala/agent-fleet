@@ -10,6 +10,7 @@ Send with `op <run> <kind> [<target>…] [key=value…] [--text "<text>"] [--by 
 |---|---|---|
 | `fleet.start`, `fleet.stop` | none | All workers that are not retired, except those stopped with `worker.stop`, which stay stopped until `worker.start`. A stopped worker takes no new task; running tasks finish |
 | `fleet.close` | none | Ends the run for good |
+| `fleet.refresh` | none | Each machine checks its workers and tasks and reads the usage of all its workers again |
 | `worker.start`, `worker.stop` | worker | Start or stop one worker |
 | `worker.release`, `worker.unrelease` | worker | Retire a worker, or bring it back. A retired worker accepts only `worker.unrelease`, and tasks cannot be pinned to it (`worker.stop` only pauses) |
 | `worker.set` | worker | One or more of `concurrency` (1–32), `usage_cap`, `label`, `account` and the extra fields the engine declares |
