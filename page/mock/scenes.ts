@@ -1015,6 +1015,57 @@ scene('send-failures', 'timeout: show the text to paste when no receipt comes an
   r.problems.push(...await settled())
 })
 
+scene('requests', 'drafts: changes are held and sent together with one message to the session', { prio: { 'ok-05': 0 } }, async r => {
+  const begun = new Date().toISOString()   // other scenes of the group leave replies of the same kinds
+  const bar = page.locator('.drafts')
+  const count = async () => (await bar.count() ? T(await bar.locator('[role=status]').innerText()) : '')
+  const says = async (n: number, what: string) => { const want = T(U('ui.app.drafts', { count: n })); if (!await until(async () => await count() === want, 5000, 50)) r.problems.push(`${what}: ${await count() || 'no bar'}`) }
+  const prio = async (id: string, key: string) => { await taskRow(id).locator('.cellbtn').first().click(); await pick(U(key)) }
+  await go('prefs')
+  await page.locator('#batch-check').check()
+  await shot('drafts-setting')
+  try {
+    const bells = mock.doorbells.length
+    await go('control')
+    for (const value of [80, 70]) { await tap(runnerRow('w-alpha').locator('td').nth(6).locator('button')); await pick(U('ui.common.percent', { value })) }
+    await says(1, 'two changes of one setting are not one draft')
+    await go('tasks')
+    await prio('ok-05', 'ui.fleet.priority.high')
+    await menu(taskRow('ok-03'), U('ui.fleet.menu.skip')); await confirmPanel()
+    await says(3, 'the changes are not held')
+    if (!(await ui()).tasks['ok-05'].pend.includes(U('ui.fleet.mark.draft'))) r.problems.push('the changed task has no draft mark')
+    await shot('drafts-bar')
+    await page.setViewportSize({ width: 390, height: 800 }); await frame(); await shot('drafts-bar-narrow')
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await reload()
+    await says(3, 'the drafts are lost on reload')
+    if (mock.openOps().length || mock.doorbells.length !== bells) r.problems.push('something was sent before the drafts were')
+    await bar.locator('button.primary').click()
+    if (!await until(async () => !await bar.count(), 5000, 50)) r.problems.push('the bar stays after sending')
+    const sent = () => [['worker.set', 'w-alpha'], ['task.priority', 'ok-05'], ['task.skip', 'ok-03']].map(([kind, target]) => replyTo(mock.owner, o => o.kind === kind && o.target === target && o.state === 'applied' && o.at > begun))
+    if (!await until(() => sent().every(Boolean), 40000, 150)) r.problems.push('not all drafts were applied: ' + JSON.stringify(sent()))
+    if (mock.doorbells.length !== bells + 1) r.problems.push(`the session was woken ${mock.doorbells.length - bells} times`)
+    if (sent()[0]?.args?.usage_cap?.five_hour !== 70) r.problems.push('the last value of the setting was not sent')
+    r.problems.push(...await settled())
+    // Discard
+    await go('tasks')
+    await prio('ok-05', 'ui.fleet.priority.low')
+    await says(1, 'the change is not held')
+    await bar.locator('button.ctl:not(.primary)').click(); await confirmPanel()
+    if (!await until(async () => !await bar.count() && !(await ui()).tasks['ok-05'].pend, 5000, 50)) r.problems.push('the draft stays after discarding')
+    // A start takes the drafts along
+    await prio('ok-05', 'ui.fleet.priority.low')
+    await says(1, 'the change is not held')
+    await go('control')
+    await page.locator('.fleet-hero button.primary').click()
+    if (!await until(() => replyTo(mock.owner, o => o.kind === 'fleet.start' && o.at > begun) && replyTo(mock.owner, o => o.kind === 'task.priority' && o.args?.priority === -1 && o.at > begun), 40000, 150)) r.problems.push('the start did not send the draft')
+    if (await bar.count()) r.problems.push('the bar stays after the start')
+  } finally {
+    await go('prefs')
+    await page.locator('#batch-check').uncheck()
+  }
+})
+
 scene('send-failures', 'sendToClaude hangs: show the text to paste after the wait and restore once accepted', { prio: { 'ok-02': 1 } }, async r => {
   mock.config.waits = { send_ms: 2000 }
   await reload()

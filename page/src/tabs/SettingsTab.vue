@@ -3,6 +3,7 @@
 import { computed } from 'vue'
 import { useFleet } from '../fleet'
 import { languages, runLang, savedLang, setLang, t } from '../lib/i18n'
+import { batch, setBatch } from '../lib/send'
 
 const { locked, runLanguage, runLanguageSet, runLanguageOp, setRunLanguage } = useFleet()
 const runName = computed(() => languages.value.find(o => o.value === runLang.value)?.label || runLang.value)
@@ -36,6 +37,13 @@ const defaultName = computed(() => (runLanguageSet.value ? '' : languages.value.
           <option v-for="o in languages" :key="o.value" :value="o.value">{{ o.label }}</option>
         </select>
         <p class="mt-2 mb-0 text-[13px] text-muted">{{ t(savedLang ? 'ui.settings_tab.language_note_own' : 'ui.settings_tab.language_note_run') }}</p>
+      </dd>
+    </div>
+    <div v-if="!locked" id="batch" class="grid gap-x-6 py-2.5 main560:grid-cols-[9em_minmax(0,1fr)]">
+      <dt class="font-medium">{{ t('ui.settings_tab.sending') }}</dt>
+      <dd class="m-0">
+        <label class="flex cursor-pointer items-center gap-2"><input id="batch-check" type="checkbox" :checked="batch" @change="setBatch(($event.target as HTMLInputElement).checked)">{{ t('ui.settings_tab.batch') }}</label>
+        <p class="mt-2 mb-0 text-[13px] text-muted">{{ t('ui.settings_tab.batch_note') }}</p>
       </dd>
     </div>
   </dl>

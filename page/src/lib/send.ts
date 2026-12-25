@@ -4,7 +4,7 @@
 // After writing, only the owner's page sends a short comment to Claude to wake the session. The session reads the requests in the DB, not the comment text.
 // When the session cannot be reached or the DB is unavailable, the requests are gathered into a text to paste.
 // A request stays in localStorage until it is confirmed written to the DB, so it survives a reload.
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 import { msg, t } from './i18n'
 import { followRuns, type RunFeed } from './live'
 
@@ -19,7 +19,7 @@ export const cfg: { slug: string, receipt_ms: number, send_ms: number, db_ms: nu
 // wake: whether the Claude session can be woken (the value of canSendToClaude, or the code of why sending failed;
 //       none = the comments feature is unavailable, wait = not checked yet)
 export const conn = reactive({ mode: 'wait' as 'wait' | 'db' | 'none', role: 'wait' as 'wait' | 'owner' | 'commenter' | 'viewer', me: '', wake: 'wait', readError: false, stale: false, answered: false })
-// Requests made on this page that have no reply yet. via: db = written (or being written) to the DB, paste = unsent. noWake: the session could not be woken
+// Requests made on this page that have no reply yet. via: db = written (or being written) to the DB, paste = unsent, draft = held until the viewer sends the drafts. noWake: the session could not be woken
 export const local = reactive<any[]>([])
 // Requests left in `requests` of the DB, and the replies in `status` (both: request id -> content)
 export const requests = reactive(new Map<string, any>())
@@ -47,16 +47,25 @@ export const stamp = (): string => new Date(lastAt = Math.max(Date.now(), lastAt
 
 // ---- localStorage: one key per request (so that two tabs do not erase each other's requests) ----
 const prefix = () => `agent-fleet:${cfg.slug || location.pathname}:${conn.me}:`
-function keep (o: any) { try { localStorage.setItem(prefix() + o.id, JSON.stringify(fields(o))) } catch {} }
+function keep (o: any) { try { localStorage.setItem(prefix() + o.id, JSON.stringify({ ...fields(o), ...(o.via === 'draft' ? { draft: true, start: o.start } : {}) })) } catch {} }
 function unkeep (id: string) { try { localStorage.removeItem(prefix() + id) } catch {} }
 function loadKept () {
   try {
     for (const key of Object.keys(localStorage).filter(k => k.startsWith(prefix()))) {
       const o = JSON.parse(localStorage.getItem(key)!)
-      if (o?.id && !local.some(x => x.id === o.id)) local.push({ ...o, via: 'paste', error: '' })
+      if (o?.id && !local.some(x => x.id === o.id)) local.push({ ...o, via: o.draft ? 'draft' : 'paste', error: '' })
     }
   } catch {}
 }
+// Another tab changed, sent or discarded a draft: follow it, so that no tab sends a draft that is gone
+addEventListener('storage', e => {
+  if (!e.key?.startsWith(prefix())) return
+  const id = e.key.slice(prefix().length)
+  const i = local.findIndex(o => o.id === id)
+  let o: any = null
+  try { o = JSON.parse(e.newValue || 'null') } catch {}
+  if (o?.draft) { if (i < 0) local.unshift({ ...o, via: 'draft', error: '' }); else if (local[i].via === 'draft') Object.assign(local[i], o) } else if (i >= 0 && local[i].via === 'draft') local.splice(i, 1)
+})
 // Drop a replied or cancelled request from the copies kept by this page
 export function settle (id: string) {
   const i = local.findIndex(o => o.id === id)
@@ -68,17 +77,20 @@ export function settle (id: string) {
 let queue: Promise<any> = Promise.resolve()
 const enqueue = (fn: () => Promise<any>): Promise<any> => { const p = queue.then(fn); queue = p.catch(() => {}); return p }
 const mine = () => db.doc('requests/' + conn.me)
-// wanted: whether the write is still needed when its turn comes (do not write back a request replied to or cancelled while waiting)
-const put = (id: string, value: any, wanted: () => boolean | Promise<boolean> = () => true) => enqueue(async () => {
-  if (!await wanted()) return
-  try { await mine().update({ [id]: value }) } catch (e: any) {
+// wanted: whether the write of an entry is still needed when its turn comes (do not write back a request replied to or cancelled while waiting)
+const putAll = (all: Record<string, any>, wanted: (id: string) => boolean | Promise<boolean> = () => true) => enqueue(async () => {
+  const values: Record<string, any> = {}
+  for (const id of Object.keys(all)) if (await wanted(id)) values[id] = all[id]
+  if (!Object.keys(values).length) return
+  try { await mine().update(values) } catch (e: any) {
     // update fails when the document does not exist. If two tabs call set at once the earlier request is lost, but its page writes it again (onRequests)
-    if (!(await mine().get()).exists) return await mine().set({ [id]: value })
+    if (!(await mine().get()).exists) return await mine().set(values)
     // It failed for a missing document that now exists: another tab created it in between. Update once more. Any other failure counts as a failed send
     if (e?.code !== 'invalid_argument') throw e
-    await mine().update({ [id]: value })
+    await mine().update(values)
   }
 })
+const put = (id: string, value: any, wanted?: () => boolean | Promise<boolean>) => putAll({ [id]: value }, wanted)
 const clearing = new Set<string>()
 // Remove applied, rejected and failed requests from `requests`
 function tidy () {
@@ -179,9 +191,9 @@ async function wake (run: string): Promise<string> {
 }
 
 // ---- Making and cancelling requests ----
-function store (o: any): Promise<void> {
-  const { id, ...body } = fields(o)
-  return put(id, plain(body), () => local.some(x => x.id === id)).then(() => { o.saved = true; unkeep(id) })
+function store (list: any[]): Promise<void> {
+  const all = Object.fromEntries(list.map(o => { const { id, ...body } = fields(o); return [id, plain(body)] }))
+  return putAll(all, id => local.some(x => x.id === id)).then(() => { for (const o of list) { o.saved = true; unkeep(o.id) } })
 }
 // Rewrite a request erased by another tab's write. Do not write if the latest document has the entry (including a tidied null)
 function restore (o: any) {
@@ -195,20 +207,48 @@ export function write (op: Op, onFail?: () => void, onUnreached?: () => void) {
   sent.add(op.id)
   local.unshift(entry)
   if (op.kind !== 'file.open') keep(entry)   // A request to open a file lasts only while the page is open. After a reload it is asked again when the panel opens
-  if (entry.via === 'db') deliver(entry, onFail, onUnreached)
+  if (entry.via === 'db') deliver([entry], onFail, onUnreached)
   return entry
 }
-function deliver (entry: any, onFail?: () => void, onUnreached?: () => void) {
-  store(entry).then(async () => {
+// Requests of one run: one write, then one comment that wakes the session
+function deliver (list: any[], onFail?: () => void, onUnreached?: () => void) {
+  store(list).then(async () => {
     if (conn.role !== 'owner') return
-    if (await wake(entry.run) !== 'available') { entry.noWake = true; onUnreached?.() }
-  }, () => { entry.via = 'paste'; entry.error = msg('ui.send.error.db_write'); onFail?.() })
+    if (await wake(list[0].run) !== 'available') { for (const o of list) o.noWake = true; onUnreached?.() }
+  }, () => { for (const o of list) { o.via = 'paste'; o.error = msg('ui.send.error.db_write') } onFail?.() })
+}
+
+// ---- Drafts: changes held on this page until the viewer sends them together ----
+const BATCH = 'agent-fleet:batch'
+function readBatch (): boolean { try { return localStorage.getItem(BATCH) === '1' } catch { return false } }
+export const batch = ref(readBatch())   // the viewer's choice, kept in the browser
+export function setBatch (on: boolean) {
+  batch.value = on
+  try { if (on) localStorage.setItem(BATCH, '1'); else localStorage.removeItem(BATCH) } catch {}
+}
+// start: for a worker to add, start it once it has been added
+export function hold (op: Op) {
+  const entry = reactive<any>({ ...op, via: 'draft', error: '', saved: false, tries: 0, noWake: false, start: false })
+  local.unshift(entry)
+  keep(entry)
+  return entry
+}
+export function amend (id: string, change: { args?: Record<string, any>, start?: boolean }) {
+  const o = local.find(o => o.id === id && o.via === 'draft')
+  if (o) { Object.assign(o, change); keep(o) }
+  return o
+}
+// Send drafts of one run in the order given. They get new times, because the session accepts requests in the order of their times
+export function sendDrafts (ids: string[], onFail?: () => void, onUnreached?: () => void) {
+  const list = ids.map(id => local.find(o => o.id === id && o.via === 'draft')).filter(Boolean)
+  for (const o of list) { Object.assign(o, { via: conn.mode === 'db' ? 'db' : 'paste', at: stamp(), error: '', saved: false, tries: 0, noWake: false }); sent.add(o.id); keep(o) }
+  if (list.length && conn.mode === 'db') deliver(list, onFail, onUnreached)
 }
 // Write the unsent requests to the DB again
 export function resend (onFail?: () => void, onUnreached?: () => void) {
-  for (const o of local.filter(o => o.via === 'paste').reverse()) { Object.assign(o, { via: 'db', error: '', saved: false, tries: 0, noWake: false }); sent.add(o.id); deliver(o, onFail, onUnreached) }
+  for (const o of local.filter(o => o.via === 'paste').reverse()) { Object.assign(o, { via: 'db', error: '', saved: false, tries: 0, noWake: false }); sent.add(o.id); deliver([o], onFail, onUnreached) }
 }
-// Drop a request to open a file that could not be written to the DB
+// Drop a request that is not in the DB: a draft, or a request to open a file that could not be written
 export const discard = (id: string) => settle(id)
 export function cancel (id: string) {
   const stored = requests.has(id) || local.some(o => o.id === id && o.via === 'db')

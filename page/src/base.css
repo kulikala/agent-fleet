@@ -69,7 +69,9 @@ body {
   textarea.field { height: auto; }
   .kv { grid-template-columns: 7em minmax(0, 1fr); }
   /* Toasts for sending and the like appear where they do not cover the bottom input and action buttons */
-  .toast { bottom: auto; top: calc(72px + env(safe-area-inset-top, 0px)); }
+  .drafts > .dsp { flex-basis: 100%; }
+  .drafts > .ctl { flex: 1; justify-content: center; }
+  .toast, .drafts + .toast { bottom: auto; top: calc(72px + env(safe-area-inset-top, 0px)); }
   .phead > :first-child { min-height: 40px; }
   /* Small parts get a larger touch area without changing their look */
   .hq, .wcnt, .wrun-i { position: relative; }

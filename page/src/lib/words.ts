@@ -54,6 +54,7 @@ export const OP_KIND_KEYS = [
 ]
 export const opKind = (kind: string): string => (has(`ui.op_kind.${kind}`) ? t(`ui.op_kind.${kind}`) : kind)
 export const OP_STATES = words('ui.op_state.', ['label', 'desc'], [
+  { key: 'draft', ic: 'Pencil', tone: 't-paused' },
   { key: 'unsent', ic: 'Upload', tone: 't-paused' },
   { key: 'requested', ic: 'Send', tone: 't-pending' },
   { key: 'accepted', ic: 'Hourglass', tone: 't-blocked' },

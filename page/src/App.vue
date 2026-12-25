@@ -18,7 +18,7 @@ import OverviewTab from './tabs/OverviewTab.vue'
 import SettingsTab from './tabs/SettingsTab.vue'
 import TasksTab from './tabs/TasksTab.vue'
 
-const { cur, d, go, onKey, openFresh, openOps, pick, setOptions, sets, stack, stickyHeads, switchTab, tabs, shownTab: tab, toast, top } = useFleet()
+const { confirmDiscard, cur, d, drafts, go, locked, onKey, openFresh, openOps, pick, sendAll, setOptions, sets, stack, stickyHeads, switchTab, tabs, shownTab: tab, toast, top } = useFleet()
 const extra = computed(() => extraTabs(d.value).find(b => b.id === tab.value))
 // A tab row too wide for the screen scrolls: keep the selected tab in view
 watch(() => [tab.value, tabs.value.length, !!d.value], () => nextTick(() => document.getElementById('tab-' + tab.value)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })), { immediate: true })
@@ -76,6 +76,14 @@ onBeforeUnmount(() => {
         <ExtraTab v-else-if="extra" :key="extra.id" :tab="extra" />
       </main>
       <SidePanel v-if="top" />
+    </div>
+    <!-- Changes held until they are sent together -->
+    <div v-if="drafts.length" class="drafts" role="region" :aria-label="t('ui.app.drafts', { count: drafts.length })">
+      <span class="font-bold tabular-nums" role="status">{{ t('ui.app.drafts', { count: drafts.length }) }}</span>
+      <button v-if="tab !== 'ops'" type="button" class="lnk" @click="go('ops')">{{ t('ui.app.drafts_show') }}</button>
+      <span class="dsp"></span>
+      <button type="button" class="ctl" @click="confirmDiscard()">{{ t('ui.app.drafts_discard') }}</button>
+      <button v-if="!locked" type="button" class="ctl primary" @click="sendAll()"><span><send :size="16" /></span>{{ t('ui.app.drafts_send') }}</button>
     </div>
     <div class="toast" role="status" aria-live="polite"><span v-if="toast" class="toast-in">{{ tr(toast) }}</span></div>
   </div>

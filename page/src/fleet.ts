@@ -11,7 +11,7 @@ import { extraTabs } from './lib/tabs'
 import { capCompose, capName, usageInfo, windows } from './lib/caps'
 import { fmt, varText } from './lib/format'
 import { has, lang, msg, numberFormat, t, tr, type Msg, languages, setRunDefault } from './lib/i18n'
-import { cancel, cfg, conn, local, newId, pasteText, replies, requests, resend, sent, settle, stamp, write } from './lib/send'
+import { amend, batch, cancel, cfg, conn, discard, hold, local, newId, pasteText, replies, requests, resend, sendDrafts, sent, settle, stamp, write } from './lib/send'
 import type { RunFeed } from './lib/live'
 import { loadPlace, savePlace, type Panel } from './lib/place'
 import { describeJob } from './lib/job'
@@ -400,14 +400,14 @@ function createFleet (sets: DataSet[]) {
   // Request list: requests without a reply yet (this page's copy and requests in the DB) overlaid with replies (status in the DB). Both hold only one's own requests
   const allOps = computed(() => {
     const m = new Map()
-    for (const o of local) m.set(o.id, { ...o, st: o.via === 'paste' ? 'unsent' : 'requested' })
+    for (const o of local) m.set(o.id, { ...o, st: o.via === 'draft' ? 'draft' : o.via === 'paste' ? 'unsent' : 'requested' })
     for (const [id, o] of requests) m.set(id, { ...m.get(id), ...o, st: 'requested' })
     for (const [id, o] of replies) m.set(id, { ...o, st: o.state })
     // Requests to open a file only serve the panel display, so they are not listed
     return [...m.values()].filter(o => o.kind !== 'file.open').sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
   })
   const ops = computed(() => allOps.value.filter(o => o.run === runName.value))
-  const isOpen = o => ['unsent', 'requested', 'accepted'].includes(o.st)
+  const isOpen = o => ['draft', 'unsent', 'requested', 'accepted'].includes(o.st)
   const openOps = computed(() => ops.value.filter(isOpen))
   const doneOps = computed(() => ops.value.filter(o => !isOpen(o)))
   // Requests with no acceptance reply after the waiting time (owner). Those for which the session could not be woken are included at once
@@ -432,8 +432,11 @@ function createFleet (sets: DataSet[]) {
   const unshown = o => o.st === 'applied' && !shown(o) && now.value - (o.closedSeen || 0) <= RECENT
   // A page without a DB receives no replies, so drop requests from the local copy once the status shows them applied
   watch(() => dBase.value?.applied, ids => { for (const id of ids || []) if (local.some(o => o.id === id)) settle(id) }, { immediate: true })
-  const liveOps = computed(() => ops.value.filter(o => isOpen(o) || unshown(o)))
-  const liveOld = computed(() => liveOps.value.slice().reverse())
+  // liveOps: requests on their way, which put workers and tasks in a temporary state. liveOld: the same and the drafts, oldest first, for the values shown
+  const liveOps = computed(() => ops.value.filter(o => (isOpen(o) && o.st !== 'draft') || unshown(o)))
+  const liveOld = computed(() => ops.value.filter(o => isOpen(o) || unshown(o)).reverse())
+  // Drafts of the run shown, oldest first (the order they are sent in)
+  const drafts = computed(() => ops.value.filter(o => o.st === 'draft').reverse())
   const opsOf = target => ops.value.filter(o => o.target === target && o.kind !== 'comment')
   const pendingOf = target => openOps.value.filter(o => o.target === target && o.kind !== 'comment').length
 
@@ -460,6 +463,7 @@ function createFleet (sets: DataSet[]) {
     if (open.some(isLate)) return { key: 'late', label: t('ui.fleet.mark.late'), title: LATE_NOTE() }
     if (open.some(o => o.st === 'requested')) return conn.role === 'owner' ? { key: 'wait', label: t('ui.fleet.mark.wait'), title: t('ui.fleet.mark.wait_title') } : { key: 'late', label: t('ui.fleet.mark.sent'), title: GUEST_NOTE() }
     if (open.some(o => o.st === 'accepted')) return { key: 'taken', label: t('ui.fleet.mark.taken'), title: t('ui.fleet.mark.taken_title') }
+    if (open.some(o => o.st === 'draft')) return { key: 'unsent', label: t('ui.fleet.mark.draft'), title: t('ui.fleet.mark.draft_title') }
     if (open.length) return { key: 'unsent', label: t('ui.fleet.mark.unsent'), title: t('ui.fleet.mark.unsent_title') }
     const t0 = o => Date.parse(o.closed_at || o.at) || 0
     const last = mine.slice().sort((a, b) => t0(b) - t0(a))[0]
@@ -475,7 +479,7 @@ function createFleet (sets: DataSet[]) {
     // A standby worker (no task to take) does not read usage on a start request.
     // A registered worker may use a value read before registration by another worker on the same account, so if a value has arrived it is not "reading"
     const got = !!(r.usage?.read_at || r.usage?.at)
-    const since = ops.value.filter(o => ((!got && o.kind === 'worker.add') || (!r.standby && (o.kind === 'worker.start' || o.kind === 'fleet.start'))) && (o.kind === 'fleet.start' || o.target === r.name) && o.st !== 'rejected' && o.st !== 'failed')
+    const since = ops.value.filter(o => ((!got && o.kind === 'worker.add') || (!r.standby && (o.kind === 'worker.start' || o.kind === 'fleet.start'))) && (o.kind === 'fleet.start' || o.target === r.name) && !['rejected', 'failed', 'draft'].includes(o.st))
       .reduce((m, o) => Math.max(m, Date.parse(o.at) || 0), 0)
     return usageInfo(r, now.value, since)
   }
@@ -514,7 +518,7 @@ function createFleet (sets: DataSet[]) {
     for (const o of list) {
       const a = o.args || {}
       const failed = o.st === 'rejected' || o.st === 'failed'
-      const note = failed ? t('ui.fleet.provisional.failed', { reason: tr(o.result || '') }) : t('ui.fleet.provisional.waiting')
+      const note = failed ? t('ui.fleet.provisional.failed', { reason: tr(o.result || '') }) : o.st === 'draft' ? t('ui.fleet.mark.draft_title') : t('ui.fleet.provisional.waiting')
       if (o.kind === 'worker.add') {
         if (runners.some(r => r.name === o.target)) continue
         runners = [...runners, { _failed: failed, name: o.target, host: a.host || '', engine: a.engine || '', ...Object.fromEntries(engineFields(b, a.engine).map(f => [f.key, a[f.key]])), concurrency: a.concurrency ?? 1, usage_cap: a.usage_cap || 'none', alive: false, stopped: null, released: false, hold: note, _pending: o.id }]
@@ -544,7 +548,7 @@ function createFleet (sets: DataSet[]) {
   const setRunLanguage = (code: string) => { if (code !== runLanguageSet.value) send('run.set', '', { language: code }) }
   // While a request of the same kind is open on the same target, do not send another (value changes may be repeated, since the last value wins)
   const ONCE = new Set(['run.set', 'task.retry', 'task.rerun', 'task.skip', 'task.unskip', 'worker.start', 'worker.stop', 'worker.release', 'worker.unrelease', 'fleet.start', 'fleet.stop', 'fleet.close', 'alert.resolve'])
-  const busyOf = (kind, target = '') => ONCE.has(kind) && openOps.value.some(o => o.kind === kind && o.target === target)
+  const busyOf = (kind, target = '') => ONCE.has(kind) && openOps.value.some(o => o.kind === kind && o.target === target && o.st !== 'draft')
   const BUSY = () => t('ui.fleet.note.busy')
 
   // Notice after sending (shown at the bottom of the screen for a few seconds). Kept as a message object, so it follows the viewer's language
@@ -556,10 +560,42 @@ function createFleet (sets: DataSet[]) {
   const kindMsg = (kind: string) => (has(`ui.op_kind.${kind}`) ? msg(`ui.op_kind.${kind}`) : kind)
   const onFail = () => say(msg('ui.fleet.toast.record_failed'))
   const onUnreached = () => say(msg('ui.fleet.toast.unreached'))
-  function send (kind, target = '', args = {}, text = '') {
+  // Changes of settings become drafts while the viewer sends changes together, and while drafts remain (a later change must not be undone by an earlier draft).
+  // The other requests are sent at once. A start takes the drafts along, so that work does not begin with the old settings
+  const HELD = new Set(['worker.set', 'worker.add', 'worker.release', 'worker.unrelease', 'task.priority', 'task.pin', 'task.skip', 'task.unskip'])
+  const OPPOSITE = { 'worker.release': 'worker.unrelease', 'worker.unrelease': 'worker.release', 'task.skip': 'task.unskip', 'task.unskip': 'task.skip' }
+  // One draft per kind and target: a later change replaces the earlier one, and an opposite one takes it back
+  function keepDraft (op) {
+    const mine = drafts.value.filter(o => o.target === op.target)
+    const undone = mine.find(o => o.kind === OPPOSITE[op.kind])
+    if (undone) { discard(undone.id); return null }
+    const same = mine.find(o => o.kind === op.kind)
+    return same ? amend(same.id, { args: op.kind === 'worker.set' ? { ...same.args, ...op.args } : op.args }) : hold(op)
+  }
+  function sendAll () {
+    const list = drafts.value
+    if (!list.length || locked.value) return
+    for (const o of list) if (o.kind === 'worker.add' && o.start) startAfter.set(o.id, o.target)
+    sendDrafts(list.map(o => o.id), onFail, onUnreached)
+    say(conn.mode === 'db' ? msg('ui.fleet.toast.drafts_sent', { count: list.length }) : msg('ui.fleet.toast.record_failed'))
+  }
+  function confirmDiscard () {
+    confirm(() => ({ title: t('ui.fleet.confirm.discard.title'), button: t('ui.fleet.confirm.discard.button'), items: [
+      [t('ui.fleet.confirm.row.target'), t('ui.app.drafts', { count: drafts.value.length })],
+      [t('ui.fleet.confirm.row.undo'), t('ui.fleet.confirm.discard.undo')]] }), { run: () => { for (const o of drafts.value) discard(o.id) } })
+  }
+  // auto: sent by the page itself, not by a press
+  function send (kind, target = '', args = {}, text = '', auto = false) {
     if (!canSend(kind) || !runName.value) return null
     if (busyOf(kind, target)) { say(msg('ui.fleet.note.busy')); return null }
-    const e = write({ id: newId(), run: runName.value, kind, target, args, text, at: stamp() }, onFail, onUnreached)
+    const op = { id: newId(), run: runName.value, kind, target, args, text, at: stamp() }
+    if (HELD.has(kind) && conn.mode === 'db' && (batch.value || drafts.value.length)) return keepDraft(op)
+    if (!auto && drafts.value.length && (kind === 'fleet.start' || kind === 'worker.start')) {
+      const e = hold(op)
+      sendAll()
+      return e
+    }
+    const e = write(op, onFail, onUnreached)
     const name = kindMsg(kind)
     say(e.via === 'paste' ? msg('ui.fleet.toast.paste_made', { name }) : kind === 'usage.refresh' ? msg('ui.fleet.toast.reload_requested') : conn.role === 'owner' ? msg('ui.fleet.toast.sent', { name }) : msg('ui.fleet.toast.sent_guest', { name }))
     return e
@@ -898,7 +934,7 @@ function createFleet (sets: DataSet[]) {
     for (const [id, name] of startAfter) {
       const o = ops.value.find(o => o.id === id)
       if (o && (o.st === 'rejected' || o.st === 'failed')) startAfter.delete(id)
-      else if ((dBase.value?.runners || []).some(r => r.name === name)) { startAfter.delete(id); send('worker.start', name) }
+      else if ((dBase.value?.runners || []).some(r => r.name === name)) { startAfter.delete(id); send('worker.start', name, {}, '', true) }
     }
   })
   // Adding a worker: the values of the engine's fields go into the request next to the engine name
@@ -908,7 +944,7 @@ function createFleet (sets: DataSet[]) {
     for (const f of nrFields.value) if (fieldText(nr.fields[f.key])) args[f.key] = fieldValue(f, nr.fields[f.key])
     const e = send('worker.add', nr.name.trim(), args)
     if (!e) return
-    if (nr.start) startAfter.set(e.id, nr.name.trim())
+    if (nr.start) { if (e.via === 'draft') amend(e.id, { start: true }); else startAfter.set(e.id, nr.name.trim()) }
     Object.assign(nr, { name: '', hostOther: '', hostPick: '', fields: {}, concurrency: 1, usage_cap: { five_hour: 90, seven_day: 95 } })
     stack.value = [{ kind: 'op', key: e.id }]
   }
@@ -1178,7 +1214,7 @@ function createFleet (sets: DataSet[]) {
     ops, fleetState, fleetMeta, startReason, setRun, confirmFleetStop, confirmRunnerStop, runnerMenu, runnerPanelMenu, taskMenu, setPriority, canPin, pinReason,
     er, pEdit, erErr, erDiff, erBad, applyEdit, pinKey, pinLabel, pinHost, setPin, PRIO, prioKey, tq, sendTaskReq, cancelTaskReq,
     setConcurrency, concMax, setAlive, nr, nrErrs, nrBad, nrSeen, nrTried, nrShow, pcOptions, addRunner,
-    runLanguage, runLanguageSet, runLanguageOp, setRunLanguage, closed, locked, lockReason, canComment, usageOf, reloadOf, reloadUsage, openOps, doneOps, unsent, toCopy, paste, pasteOf, isLate, applyList, runName, cancelOp, resendAll, opsOf, pendingOf, markOf, toast, runnerView, runPhase, fleetPhase, taskNow, fleetMark, isOn, prioOf, canRetry, canRedo, canRerun, confirmRedo, retryLabel, noWorkerRunning, busyOf, fleetMenu, opTarget, opDetail, confirmClose
+    runLanguage, runLanguageSet, runLanguageOp, setRunLanguage, closed, locked, lockReason, canComment, usageOf, reloadOf, reloadUsage, openOps, doneOps, unsent, toCopy, paste, pasteOf, isLate, applyList, runName, cancelOp, resendAll, opsOf, pendingOf, markOf, toast, runnerView, runPhase, fleetPhase, taskNow, fleetMark, isOn, prioOf, canRetry, canRedo, canRerun, confirmRedo, retryLabel, noWorkerRunning, busyOf, drafts, sendAll, confirmDiscard, fleetMenu, opTarget, opDetail, confirmClose
   }
 }
 
