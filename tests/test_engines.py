@@ -117,6 +117,30 @@ def test_fresh_and_resumed_command_lines_of_every_built_in_engine(tmp_path, monk
     assert engines.workdir(q, {'engine': 'shell'}, fresh) == out and engines.workdir(q, {'engine': 'opencode'}, fresh) == work
 
 
+def test_engines_give_the_reason_of_a_failure(tmp_path):
+    claude, codex, sidecar = (registry.get(name) for name in ('claude', 'codex', 'sidecar'))
+    record = {'type': 'result', 'is_error': True, 'result': 'Please run /login', 'api_error_status': 401}
+    assert claude.failure('{"type": "system"}\n' + json.dumps(record), 'a warning') == '401 Please run /login'
+    assert claude.failure(json.dumps({'type': 'result', 'is_error': False, 'result': 'the answer'}), 'one\ntwo\n\n') == 'two'
+    assert claude.failure(json.dumps({'type': 'result', 'is_error': True, 'subtype': 'error_max_turns'}), '') == 'error_max_turns'
+    assert codex.failure(json.dumps({'type': 'turn.failed', 'error': {'message': 'model not found'}}), '') == 'model not found'
+    assert registry.get('opencode').failure(json.dumps({'type': 'error', 'error': {'name': 'X', 'data': {'message': 'no key'}}}), '') == 'no key'
+    assert claude.failure('plain words', '') == ''                                 # not taken from the output: it can be the work itself
+    (tmp_path / 'attempt-1.stderr.log').write_text('login expired\n')
+    final = {'status': 'error', 'run_dir': str(tmp_path), 'attempt': 1, 'result': None}
+    assert sidecar.failure(json.dumps(final, indent=2), 'Usage. This run: 0 USD') == 'login expired'
+    assert sidecar.failure('', 'No run with session ID x is in the usage records.\n').startswith('No run')
+
+
+@pytest.mark.parametrize('text,shown', [
+    ('\x1b[31mAuthorization: Bearer abc.def-1\x1b[0m', 'Authorization: Bearer ***'), ('bad key sk-ant-oat01-abcdefgh', 'bad key ***'),
+    ('https://user:pw@host/a/b', 'https://***@host/a/b'), ("open 'C:\\Users\\me\\x.txt'", "open '.../x.txt'"), ('/mnt/c/Users/me/a.txt: gone', '.../a.txt: gone'),
+    ('ANTHROPIC_API_KEY="abc"', 'ANTHROPIC_API_KEY="***"'), ('key ' + 'a1' * 20, 'key ***'), ('exit 1/2 and a/b/c', 'exit 1/2 and a/b/c'), ('two\nlines', 'two lines')])
+def test_what_goes_to_the_ledger_has_no_secrets_or_folders(text, shown):
+    assert registry.shareable(text) == shown
+    assert len(registry.shareable(text + ' word' * 100)) == 200
+
+
 def test_engines_read_their_own_output_and_tell_how_a_run_ended():
     opencode = registry.get('opencode')
     lines = [{'type': 'step_start', 'sessionID': 'ses_1', 'part': {}},

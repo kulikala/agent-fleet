@@ -267,12 +267,25 @@ class Child:
         child.handles = []
         return child
 
-    def output_text(self):
+    def outputs(self):
+        """The last part of the output and of the error output."""
         parts = []
         for path in [self.output, self.error]:
-            with contextlib.suppress(OSError):
+            try:
                 parts.append(path.read_text(errors='replace')[-100000:])
-        return '\n'.join(parts)
+            except OSError:
+                parts.append('')
+        return parts
+
+    def output_text(self):
+        return '\n'.join(self.outputs())
+
+    def failure(self, engine):
+        """Why the run failed, as one short line for the ledger, or ''."""
+        try:
+            return kinds.shareable(str(engine.failure(*self.outputs()) or ''))
+        except (OSError, ValueError, TypeError, AttributeError, KeyError):
+            return ''   # an unexpected shape of the output must not keep the end of the run from being recorded
 
     def close(self):
         for handle in self.handles:
@@ -302,7 +315,9 @@ def _finished(q, runner, child, rc, local, now):
     fields['pid'] = None
     fields['process_identity'] = None
     fields['exit_code'] = rc
-    fields['memo'] = child.stop_reason or msg('msg.memo.exit_code', code=rc)
+    # The logs stay on this machine, so the ledger gets the reason too. It is part of `code`, which every version can show
+    why = child.failure(engine) if rc and not child.stop_reason else ''
+    fields['memo'] = child.stop_reason or msg('msg.memo.exit_code', code=f'{rc}: {why}' if why else rc)
     limits = q.job.get('limits', {})
     retries = limits.get('retries', 1)
     how = engine.classify(rc, output, now - child.began, limits.get('quick_fail_seconds', 180)) if rc else kinds.DONE
@@ -346,7 +361,7 @@ def _finished(q, runner, child, rc, local, now):
             q.set(child.id, runner['name'], 'failed', **fields)
             return 0
         state = 'paused' if fields.get('session') or task.get('session') else 'pending'
-        fields['memo'] = msg('msg.memo.quick_failure', minutes=_minutes(limits.get('quick_fail_wait_seconds', 1800)))
+        fields['memo'] = i18n.join([msg('msg.memo.quick_failure', minutes=_minutes(limits.get('quick_fail_wait_seconds', 1800))), fields['memo'] if why else ''])
         q.set(child.id, runner['name'], state, **fields)
         return now + limits.get('quick_fail_wait_seconds', 1800)
     else:

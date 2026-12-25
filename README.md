@@ -200,10 +200,11 @@ Written to the ledger, which everyone who shares the folder can read:
 - usage percentages and reset times, and the account names workers use (such as sidecar-agent token names, never the tokens)
 - host names, workers' progress notes, requests and who made them
 - the last part of engine output, and file names and sizes of results
+- why a task failed: one line of the engine's error message, up to 200 characters. Folder paths and common forms of keys and tokens are removed from it; a secret in another form stays
 
 Shown on the progress page and uploaded to claude.ai:
 
-- the run's status, including the job definition and account names
+- the run's status, including the job definition, account names and the same line on why a task failed
 - listings of the input and output folders
 - the contents of files in those folders that the page owner opens, which people with edit access to the artifact can read too (viewers and commenters cannot)
 

@@ -92,7 +92,7 @@ def test_codex_quick_failure_holds_same_task(tmp_path, monkeypatch):
     q = make_queue(tmp_path, monkeypatch)
     task = q.next('worker')
     runner = dict(q.runner('worker'), engine='codex')
-    child = types.SimpleNamespace(id=task['id'], began=100., stop_reason='', output_text=lambda: '{"thread_id":"session-123"}')
+    child = types.SimpleNamespace(id=task['id'], began=100., stop_reason='', output_text=lambda: '{"thread_id":"session-123"}', failure=lambda engine: '')
     assert _finished(q, runner, child, 1, tmp_path, 110.) == 1910.
     state = next(t for t in q.states() if t['id'] == task['id'])
     assert state['state'] == 'paused'
@@ -222,7 +222,7 @@ def test_codex_without_session_pending_and_quick_limit_failed(tmp_path, monkeypa
     q = make_queue(tmp_path, monkeypatch)
     task = q.next('worker')
     runner = dict(q.runner('worker'), engine='codex')
-    child = types.SimpleNamespace(id=task['id'], began=100., stop_reason='', output_text=lambda: '')
+    child = types.SimpleNamespace(id=task['id'], began=100., stop_reason='', output_text=lambda: '', failure=lambda engine: '')
     assert _finished(q, runner, child, 1, tmp_path, 110.) == 1910.
     task = q.states()[0]
     assert task['state'] == 'pending'
@@ -240,7 +240,7 @@ def test_spend_cap_code_two_waits(tmp_path, monkeypatch):
     q = make_queue(tmp_path, monkeypatch)
     task = q.next('worker')
     runner = dict(q.runner('worker'), engine='codex')
-    child = types.SimpleNamespace(id=task['id'], began=100., stop_reason='', output_text=lambda: 'spend cap')
+    child = types.SimpleNamespace(id=task['id'], began=100., stop_reason='', output_text=lambda: 'spend cap', failure=lambda engine: '')
     assert _finished(q, runner, child, 2, tmp_path, 110.) == 1910.
     assert q.states()[0]['state'] == 'paused'
 
@@ -291,7 +291,7 @@ def test_sidecar_exit_status_without_log_regex(tmp_path, monkeypatch, exit_code,
     q = make_queue(tmp_path, monkeypatch)
     task = q.next('worker')
     runner = dict(q.runner('worker'), engine='sidecar', account='token-a')
-    child = types.SimpleNamespace(id=task['id'], began=100., stop_reason='', output_text=lambda: '')
+    child = types.SimpleNamespace(id=task['id'], began=100., stop_reason='', output_text=lambda: '', failure=lambda engine: '')
     assert _finished(q, runner, child, exit_code, tmp_path, 110.) == hold
     assert q.states()[0]['state'] == state
 
@@ -349,6 +349,15 @@ def test_a_sidecar_run_stopped_at_the_cap_goes_on_afterwards(tmp_path, monkeypat
     supervise(q, 'worker', usage_reader=reader, usage_every=0, poll_seconds=.05, max_cycles=600)
     assert (home / 'calls').read_text().split() == calls
     assert [(t['state'], t['attempt']) for t in q.states()] == [('done', 2)]
+
+
+def test_the_ledger_says_why_a_task_failed_without_secrets_or_local_folders(tmp_path, monkeypatch):
+    q = make_queue(tmp_path, monkeypatch, tasks={'list': [{'id': 'task-1'}]}, limits={'retries': 0},
+                   command='echo first >&2; echo "cannot read /srv/private/data.txt with token=abc123" >&2; exit 1')
+    supervise(q, 'worker', poll_seconds=.005, max_cycles=200)
+    memo = q.states()[0]['memo']
+    assert i18n.render(memo) == 'Exit code 1: cannot read .../data.txt with token=***'
+    assert any(i18n.render(row['text']) == i18n.render(memo) for row in notes(q))
 
 
 def test_claude_login_usage_reads_own_stdout_only(tmp_path, monkeypatch):

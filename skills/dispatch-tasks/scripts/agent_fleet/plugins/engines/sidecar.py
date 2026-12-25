@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ... import config, usagelib
 from ...i18n import msg, t
-from . import AUTH, EFFORT, INTERRUPTED, LIMIT, MODEL, Engine, text_field
+from . import AUTH, EFFORT, INTERRUPTED, LIMIT, MODEL, Engine, records, text_field
 from .claude import PROBE_PROMPT, PROBE_SECONDS, reason
 
 
@@ -147,6 +147,20 @@ class Sidecar(Engine):
             return subprocess.run([*self.prefix(), 'stop', session], capture_output=True, stdin=subprocess.DEVNULL, timeout=10).returncode == 0
         except (OSError, subprocess.SubprocessError):
             return False
+
+    def failure(self, stdout, stderr):
+        """The result of the run; without one, the error output of Claude Code, which is kept in the run's folder."""
+        for piece in reversed(list(records(stdout))):
+            try:
+                final = json.loads(piece)
+            except ValueError:
+                continue
+            if isinstance(final, dict) and final.get('run_dir'):
+                if isinstance(final.get('result'), str) and final['result'].strip():
+                    return final['result']
+                lines = usagelib._lines(Path(final['run_dir']) / f'attempt-{final.get("attempt")}.stderr.log')
+                return next((line for line in reversed(list(lines)) if line.strip()), '')
+        return super().failure(stdout, stderr)
 
     def classify(self, rc, output, elapsed, quick_seconds=180):
         if rc == 5:

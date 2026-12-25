@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ...i18n import msg
-from ... import usagelib
+from ... import places, usagelib
 
 DONE, AUTH, LIMIT, INTERRUPTED, FATAL, QUICK, FAILED = 'done', 'auth', 'limit', 'interrupted', 'fatal', 'quick', 'failed'
 AUTH_TEXT = re.compile(r'(?<![\w.-])401(?![\w.-])|Unauthorized|not logged in|refresh token', re.I)   # 401 as a number of its own, not inside an id
@@ -71,6 +71,25 @@ def text_field(key, label, required=False):
 
 MODEL = text_field('model', msg('msg.engine.field.model'))
 EFFORT = text_field('effort', msg('msg.engine.field.effort'))
+
+
+SECRET = re.compile(r"""(?ix)
+    (?P<keep>\b(?:bearer|basic)\s+ | \b[\w-]*(?:api[_-]?key|token|password|passwd|secret)["']?\s*[=:]\s*["']? | ://)
+        (?P<value>(?<=://)[^\s/@]+(?=@) | (?<!://)[^\s"',;]+)
+    | \b(?:sk|pk|gh[a-z]|github_pat|glpat|xox[a-z]|akia|eyj)[-_a-z0-9]{8,}[-_.a-z0-9]*
+    | \b(?=[a-z_]*\d)(?=[\d_]*[a-z])\w{32,}""")
+FOLDERS = re.compile(r"""(?<![\w:/.~>])(?:[A-Za-z]:\\|/)(?:[^\s/\\:"'`]+[/\\])+(?=[^\s/\\:"'`])""")
+REASON_LIMIT = 200
+
+
+def shareable(text):
+    """One short line of an engine's message for the ledger, which other people read: without control codes, secrets and
+    the folders of this machine."""
+    text = re.sub(r'\x1b\[[0-9;?]*[A-Za-z]', '', text)
+    text = ' '.join(''.join(c if c.isprintable() else ' ' for c in text).split())[:5000]
+    text = SECRET.sub(lambda found: (found['keep'] or '') + '***', places.scrub(text))
+    text = FOLDERS.sub('.../', text)
+    return text if len(text) <= REASON_LIMIT else text[:REASON_LIMIT - 1] + '…'
 
 
 def records(output):
@@ -209,6 +228,30 @@ class Engine:
         if self.quick_failures and elapsed < quick_seconds:
             return QUICK
         return FAILED
+
+    def failure(self, stdout, stderr):
+        """Why a run failed, in the engine's own words, or ''. By default the last error record of the output, else the
+        last line of the error output. The caller shortens it and removes secrets (shareable)."""
+        for piece in reversed(list(records(stdout))):
+            try:
+                record = json.loads(piece)
+            except ValueError:
+                continue
+            if not isinstance(record, dict):
+                continue
+            error = record.get('error')
+            if not (record.get('is_error') is True or error or re.search(r'error|fail', str(record.get('type') or ''))):
+                continue
+            data = error.get('data') if isinstance(error, dict) else None
+            found = [record.get('result'), record.get('message'), error if isinstance(error, str) else None]
+            found += [part.get('message') for part in (error, data) if isinstance(part, dict)]
+            found += [*record['errors']] if isinstance(record.get('errors'), list) else []
+            text = next((item for item in [*found, record.get('subtype')] if isinstance(item, str) and item.strip()), '')
+            status = str(record.get('api_error_status') or '')
+            if text or status:
+                return text if status in text else f'{status} {text}'.strip()
+        lines = [line for line in stderr.splitlines() if line.strip()]
+        return lines[-1] if lines else ''
 
     # ---- stopping ----
 
