@@ -1,6 +1,7 @@
 """`doctor`: what must hold on this machine before it joins a ledger."""
 import json
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -58,6 +59,13 @@ def test_a_folder_that_keeps_files_online_only_is_found(tmp_path, monkeypatch):
     found = checks(doctor.run())
     assert not found['ledger.local']['ok'] and not found['ledger.files_local']['ok']
     assert 'online-only' in found['ledger.files_local']['detail']
+
+
+def test_a_small_file_without_blocks_is_not_online_only():
+    """NTFS keeps a small file in its record, so WSL reports no blocks for a file that is on this machine."""
+    info = lambda size, blocks, flags=0: SimpleNamespace(st_size=size, st_blocks=blocks, st_flags=flags)
+    assert not doctor._placeholder(info(442, 0)) and not doctor._placeholder(info(9000, 24))
+    assert doctor._placeholder(info(9000, 0)) and doctor._placeholder(info(442, 0, 0x40000000))
 
 
 def test_a_folder_where_a_taken_name_can_be_created_again_is_found(tmp_path, monkeypatch):

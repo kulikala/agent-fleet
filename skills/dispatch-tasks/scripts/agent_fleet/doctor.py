@@ -15,10 +15,13 @@ from .i18n import t
 SAMPLE = 200   # how many existing ledger files are looked at for placeholders
 
 
+INLINE = 4096   # file systems such as NTFS and Btrfs keep the content of a small file in its record, so it uses no blocks
+
+
 def _placeholder(info):
     """A file whose content is not on this machine: it has a size but no blocks, or the macOS dataless flag."""
     dataless = getattr(info, 'st_flags', 0) & getattr(stat, 'SF_DATALESS', 0x40000000)
-    return bool(dataless) or (info.st_size > 0 and getattr(info, 'st_blocks', 1) == 0)
+    return bool(dataless) or (info.st_size > INLINE and getattr(info, 'st_blocks', 1) == 0)
 
 
 def _folder_checks(base, label):
