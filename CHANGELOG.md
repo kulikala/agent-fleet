@@ -2,6 +2,17 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.1 - 2026-12-25
+
+### Changed
+
+- The task history on the page and in the ledger shows the engine's error message when a task fails, so the cause can be read from any machine. Common forms of keys and tokens are removed from it, but a secret in another form stays readable to everyone with access.
+
+### Fixed
+
+- A sidecar-agent task stopped at a usage cap or time limit continues by itself instead of failing with exit code 2, and the stopped run is counted in sidecar-agent's usage records. Retry the tasks that have already failed with that code. If a stopped task's session was lost, such as after the machine restarted, the task starts over.
+- On WSL, `doctor` no longer reports small files on a Windows drive as online-only.
+
 ## 0.2.0 - 2026-12-25
 
 ### Added
