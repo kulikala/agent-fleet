@@ -1,7 +1,6 @@
 """A shell command from the job definition (`engine_command`). It calls no model by itself."""
-from ... import usagelib
+from ... import shellvalues, usagelib
 from ...i18n import msg
-from ...templates import fill
 from . import Engine
 
 
@@ -19,7 +18,10 @@ class Shell(Engine):
         return '' if isinstance(command, str) and command else msg('msg.engine.shell.no_command')
 
     def command(self, ctx):
-        return ['/bin/sh', '-c', fill(ctx.command_template, ctx.values, shell=True)]
+        return ['/bin/sh', '-c', shellvalues.command(ctx.command_template, ctx.values)[0]]
+
+    def env(self, ctx):
+        return shellvalues.command(ctx.command_template, ctx.values)[1]
 
     def usage(self, runner, local_paths=()):
         # No account stands behind a shell command. Only when a run printed rate_limit_event records in the form of

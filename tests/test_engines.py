@@ -112,7 +112,8 @@ def test_fresh_and_resumed_command_lines_of_every_built_in_engine(tmp_path, monk
     assert cmd[:8] == ['opencode', 'run', '--format', 'json', '--dir', work, '--session', 's-9'] and cmd[-2] == '--'
 
     cmd = engines.command(q, {'engine': 'shell'}, fresh, local)
-    assert cmd == ['/bin/sh', '-c', f'echo task-1 > "{out}/x"']
+    assert cmd == ['/bin/sh', '-c', 'echo "${AGENT_FLEET_VALUE_task_id}" > "${AGENT_FLEET_VALUE_out_dir}/x"']
+    assert engines.environment(q, {'engine': 'shell'}, fresh, local) == {'AGENT_FLEET_VALUE_task_id': 'task-1', 'AGENT_FLEET_VALUE_out_dir': out}
     assert engines.command(q, {'engine': 'shell'}, again, local) == cmd            # a shell command has no session to continue
     assert engines.workdir(q, {'engine': 'shell'}, fresh) == out and engines.workdir(q, {'engine': 'opencode'}, fresh) == work
 

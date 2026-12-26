@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from helpers import job, make, other_host, queue, setup_env, write_def, dispatcher
-from agent_fleet import places
+from agent_fleet import places, shellvalues
 from agent_fleet.i18n import msg
 
 
@@ -402,8 +402,8 @@ def test_list_values_become_lines_in_prompts_and_quoted_words_in_commands(tmp_pa
     first = f"{tmp_path / 'shared/projects/in'}/a 1.csv"
     assert q.render('a', 'Input:\n  - {input}\nEnd') == f'Input:\n  - {first}\n  - b.md\nEnd'
     assert q.render('a', '{name} reads {input} {"k": 1}') == f'x reads {first}, b.md {{"k": 1}}'
-    assert q.render('a', 'cat {input}', shell=True) == f"cat '{first}' b.md"
-    assert q.render('a', '{input}', shell=True) == f"'{first}' b.md"
+    text, env = shellvalues.command('cat {input}', q.values(q.task('a')))
+    assert text == 'cat "${AGENT_FLEET_VALUE_0_input}" "${AGENT_FLEET_VALUE_1_input}"' and list(env.values()) == [first, 'b.md']
     (tmp_path / 'other').mkdir()
     with pytest.raises(ValueError, match='a list in task.vars'):
         make(tmp_path / 'other', monkeypatch, tasks={'list': [{'id': 'a', 'vars': {'input': [['x']]}}]})

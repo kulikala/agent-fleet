@@ -2,7 +2,7 @@
 import json
 import subprocess
 
-from ... import usagelib
+from ... import shellvalues, usagelib
 from ...i18n import msg
 from ...templates import fill
 from . import AUTH, EFFORT, LIMIT, MODEL, Engine
@@ -42,7 +42,10 @@ class Claude(Engine):
             for tool in ('Edit', 'Write'):
                 rules.append(f'{tool}(/{place}/**)')   # a rule that starts with "//" is an absolute path
         rules.append(f'Bash({ctx.values["q"]} *)')
-        rules += [fill(x, ctx.values) for x in (ctx.permissions or {}).get('allow', [])]
+        given = ctx.permissions or {}
+        for text in [*given.get('allow', []), *given.get('write', [])]:
+            shellvalues.guard(text, ctx.values)    # a name with `*` or `)` would widen the rule
+        rules += [fill(x, ctx.values) for x in given.get('allow', [])]
         return rules
 
     def _command(self, ctx, session):

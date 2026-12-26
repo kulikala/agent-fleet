@@ -111,13 +111,14 @@ class HookStopped(subprocess.SubprocessError):
     """A hook command was stopped because this machine was told to stop."""
 
 
-def run_hook(command, cwd, timeout, records, stop=None, check=False):
+def run_hook(command, cwd, timeout, records, stop=None, check=False, env=None):
     """Run a job's shell command (setup, finish, done.command) in its own process group and return its exit code.
+    `env` is added to the environment.
 
     While it runs, a record of the process lies in the folder `records`, so that `stop` on this machine finds and stops
     it even when the process that started it is gone. `stop` is asked several times a second: when it answers true the
     group is stopped and HookStopped is raised. The time limit and `check` behave like subprocess.run."""
-    process = subprocess.Popen(command, shell=True, cwd=cwd, start_new_session=True)
+    process = subprocess.Popen(command, shell=True, cwd=cwd, env={**os.environ, **(env or {})}, start_new_session=True)
     record, path = identity(process.pid), Path(records) / f'{process.pid}.json'
     try:
         with contextlib.suppress(OSError):

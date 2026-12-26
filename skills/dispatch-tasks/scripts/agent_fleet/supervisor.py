@@ -298,7 +298,7 @@ def _hook(q, task, local, section):
     if not command or (section == 'finish' and config.get('dry_run_env') in os.environ):
         return
     local.mkdir(parents=True, exist_ok=True)
-    q.run_hook(q.render(task, command, shell=True), local, q.job.get('limits', {}).get('timeout_minutes', 720) * 60, check=True)
+    q.run_hook(task, command, local, q.job.get('limits', {}).get('timeout_minutes', 720) * 60, check=True)
 
 
 def _minutes(seconds):
@@ -393,7 +393,9 @@ def supervise(q, runner, dry_run=False, only=None, max_new=None, until=None,
         for task in q._sort(rows)[:max_new or None]:
             task = dict(task, runner=runner, attempt=task.get('attempt', 0) + 1)
             cmd = engines.command(q, config, task, local, local / task['id'] / attempt_dir(task) / 'prompt.md')
-            commands.append({'task': task['id'], 'command': cmd, 'display': shlex.join(cmd)})
+            given = engines.environment(q, config, task, local, local / task['id'] / attempt_dir(task) / 'prompt.md')
+            shown = [f'{k}={shlex.quote(v)}' for k, v in given.items() if k.startswith(names.env('VALUE_'))]   # the task's values
+            commands.append({'task': task['id'], 'command': cmd, 'display': ' '.join([*shown, shlex.join(cmd)])})
         return commands
     local.mkdir(parents=True, exist_ok=True)
     # two locks: one in the work folder and a per-run one in the state folder of this machine
@@ -657,6 +659,7 @@ def supervise(q, runner, dry_run=False, only=None, max_new=None, until=None,
                     try:
                         if localstop.stopped(run_id):   # a stop arrived while this slot was being filled
                             raise osdeps.HookStopped('stopped')
+                        q.check_hooks(task)
                         if task.get('attempt', 1) <= 1:
                             _hook(q, task, local, 'setup')
                         q.out_dir(task).mkdir(parents=True, exist_ok=True)

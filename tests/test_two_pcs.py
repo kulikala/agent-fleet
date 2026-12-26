@@ -19,7 +19,7 @@ JOB = {
     'tasks': {'list': [
         *[{'id': f'tr-0{i}', 'vars': {'kind': 'tr', 'material': f'sentence {i}'}, **({'pin_host': 'pc-b'} if f'tr-0{i}' in PIN_B else {})} for i in range(1, 5)],
         *[{'id': t, 'vars': {'kind': 'sum', 'material': f'{t}.csv'}, **({'pin_host': 'pc-b'} if t in PIN_B else {'pin_host': 'pc-a'} if t == 'sum-04' else {})} for t in SUMS],
-        {'id': 'total-01', 'vars': {'kind': 'total', 'material': ' '.join(SUMS)}, 'after': list(SUMS)}]},
+        {'id': 'total-01', 'vars': {'kind': 'total', 'material': list(SUMS)}, 'after': list(SUMS)}]},
     'parallel': {'max_total': 3},
     'assignment': {'claim_settle_seconds': 0},
     'done': {'files': ['result.md']},

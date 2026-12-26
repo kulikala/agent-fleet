@@ -32,6 +32,7 @@
   "msg.usage.unreadable": "呼び出しの結果を読み込めませんでした",
   "msg.job.parallel_default": "parallel.default は、エンジンの名前と正の整数の組にしてください",
   "msg.job.engine_name": "runner.engine には、エンジンの名前を指定してください：{engine}",
+  "msg.job.unsafe_value": "{name} の値に、使用箇所でコードとして解釈される文字が含まれています：{value}。コマンドでは、eval・sh -c・ssh などに渡すコードの中に値を書かず、引数で渡してください（sh -c 'cat \"$1\"' sh <値>）。変更できない場合は、ファイル名を変更してください",
   "msg.event.usage_unreadable": "使用率を読み込めません",
   "msg.event.launch_failed": "ワーカーを起動できません",
   "msg.event.moved_run_stopped": "ほかのワーカーに割り当てが移った実行を停止しました",

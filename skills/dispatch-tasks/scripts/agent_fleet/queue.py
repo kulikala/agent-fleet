@@ -279,17 +279,17 @@ class Queue:
         fixed = dict(task_id=task['id'], gen=task.get('gen', 0), runner=task.get('runner', ''),
                      in_dir=str(self.in_dir or ''), out_dir=str(self.out_dir(task)), output_dir=str(self.output_dir),
                      local_dir=str(self.local_dir), q=shlex.join([str(self.entry()), 'run', self.run_id, '--host', self.host]))
-        # place variables inside task vars ({in_dir}, {output_dir} and so on) also become paths of this machine
-        place = lambda value: fill(value, fixed) if isinstance(value, str) else [place(x) for x in value] if isinstance(value, list) else value
+        # place variables inside task vars ({in_dir}, {output_dir} and so on) also become paths of this machine.
+        # The values of a glob are file names: braces in them belong to the name
+        place = (lambda value: value) if 'glob' in self.job.get('tasks', {}) else lambda value: fill(value, fixed) if isinstance(value, str) else [place(x) for x in value] if isinstance(value, list) else value
         values = {key: place(value) for key, value in (task.get('vars') or {}).items()}
         values.update(fixed)
         return values
 
-    def render(self, task, text, shell=False):
+    def render(self, task, text):
         if isinstance(task, str):
             task = self.task(task)
-        values = self.values(task)
-        return fill(text, values, shell)
+        return fill(text, self.values(task))
 
     # ---- writing ----
 
@@ -589,11 +589,19 @@ class Queue:
                 (folder / name).unlink(missing_ok=True)
         return count
 
-    def run_hook(self, command, cwd, timeout, check=False):
-        """Run a command of the job definition (setup, finish, done.command) so that `stop` on this machine ends it."""
-        from . import localstop, osdeps
+    def run_hook(self, task, text, cwd, timeout, check=False):
+        """Run a command of the job definition (setup, finish, done.command) for a task, so that `stop` on this machine ends it."""
+        from . import localstop, osdeps, shellvalues
+        command, env = shellvalues.command(text, self.values(task))
         return osdeps.run_hook(command, cwd, timeout, localstop.hooks_dir(self.local_dir),
-                               stop=lambda: localstop.stopped(self.run_id), check=check)
+                               stop=lambda: localstop.stopped(self.run_id), check=check, env=env)
+
+    def check_hooks(self, task):
+        """Refuse a task before its engine runs when a command that follows the run could not take its values."""
+        from . import shellvalues
+        for section in ('done', 'finish'):
+            if command := (self.job.get(section) or {}).get('command'):
+                shellvalues.command(command, self.values(task))
 
     # ---- completion and state ----
 
@@ -610,7 +618,7 @@ class Queue:
         command = done.get('command')
         if command:
             out.mkdir(parents=True, exist_ok=True)
-            if self.run_hook(self.render(task, command, shell=True), out, 120):
+            if self.run_hook(task, command, out, 120):
                 return False
         return True
 
@@ -649,7 +657,7 @@ class Queue:
         command = finish.get('command')
         if command and finish.get('dry_run_env', 'AGENT_FLEET_NO_FINISH') not in os.environ:
             self.local_dir.mkdir(parents=True, exist_ok=True)
-            self.run_hook(self.render(d, command, shell=True), self.local_dir, 600, check=True)
+            self.run_hook(d, command, self.local_dir, 600, check=True)
         self._append('task.done', task=task_id, gen=d['gen'], runner=runner, claim=d['claim'], data=self._shared(fields) | {'files': files})
         return self.task(task_id)
 

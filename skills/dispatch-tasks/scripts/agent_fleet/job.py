@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-from . import config, names, places
+from . import config, names, places, shellvalues
 from .i18n import render, t
 
 SCHEMA = names.JOB_SCHEMA
@@ -276,6 +276,10 @@ def load(def_dir):
         d = {'vars': {}, 'weight': 1, 'priority': 0, 'after': [], 'stage': job.get('stages', [''])[0] if job.get('stages') else '', 'skip': ''}
         d.update(row)
         definitions.append(d)
+    try:
+        shellvalues.check(job, definitions)
+    except shellvalues.UnsafeValue as exc:
+        raise ValidationError(str(exc)) from exc
     return job, definitions
 
 

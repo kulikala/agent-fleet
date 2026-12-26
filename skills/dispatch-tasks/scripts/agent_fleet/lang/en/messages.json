@@ -32,6 +32,7 @@
   "msg.usage.unreadable": "the result of the call could not be read",
   "msg.job.parallel_default": "parallel.default must map engine names to positive numbers",
   "msg.job.engine_name": "runner.engine must be the name of an engine: {engine}",
+  "msg.job.unsafe_value": "The value of {name} has characters that would be read as code where the job uses it: {value}. In a command, hand the value over as an argument (sh -c 'cat \"$1\"' sh <value>) instead of writing it inside code for eval, sh -c, ssh or another interpreter; otherwise rename the file",
   "msg.event.usage_unreadable": "Cannot read the usage",
   "msg.event.launch_failed": "Cannot start the worker",
   "msg.event.moved_run_stopped": "Stopped a run that moved to another worker",
