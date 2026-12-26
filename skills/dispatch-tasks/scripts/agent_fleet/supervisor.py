@@ -335,8 +335,8 @@ def _finished(q, runner, child, rc, local, now):
         except osdeps.HookStopped:
             fields['memo'] = msg('msg.memo.stop.supervisor')   # `stop` on this machine interrupted the completion check
             state = 'paused'
-        except (ValueError, subprocess.SubprocessError) as exc:
-            fields['memo'] = getattr(exc, 'message', None) or str(exc)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:      # OSError: the output folder cannot be written, for one
+            fields['memo'] = getattr(exc, 'message', None) or kinds.shareable(str(exc))
             state = 'failed'
     elif how == kinds.INTERRUPTED:
         q.set(child.id, runner['name'], 'paused', **fields)
