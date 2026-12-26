@@ -189,6 +189,8 @@ To set up machines and start runs without a coding agent, see [Running agent-fle
 
 Share the ledger folder only with people you would let run commands on your machines. No machine asks for approval before running what they write. A machine is exposed once agent-fleet on it is set to this ledger and its timer or `tend --loop` is running, and also when you or a coding agent there run agent-fleet commands. Requests in the ledger do not restart workers you stopped with `agent-fleet stop`, but stopping does not make a ledger safe to share with people you do not trust.
 
+People who can only add files to a job's input folder cannot write jobs, but their file names and contents reach your workers. agent-fleet keeps file names from running as code in a job's shell commands, except where a command puts a name inside code for a program that agent-fleet does not recognize. An agent can also be misled by a file's name or content. When others supply the files, choose workers with limited permissions, as described below.
+
 Workers run unattended. Claude Code and Codex workers can read any file but write only to the task's output folder, the run's work folder and the places in the job's `permissions.write`. Claude Code workers run no shell commands except agent-fleet's command for recording progress and those in `permissions.allow`. Codex workers run shell commands inside Codex's `workspace-write` sandbox. The shell commands of sidecar-agent workers cannot be limited to a list. Nothing in agent-fleet limits where OpenCode workers write (OpenCode's own permission settings decide). A `shell` worker has no limits. See [engines](skills/customize-fleet/references/plugins.md#engines).
 
 ## What leaves a machine

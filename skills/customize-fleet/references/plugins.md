@@ -65,7 +65,7 @@ In the table, the writable places of a task are its output folder, the run's fol
 `engine_command`, in the job or in a worker, is the whole work of a task:
 
 - `/bin/sh -c` runs it on the worker's machine, in the task's output folder.
-- `{…}` is replaced by the task's values, quoted for the shell: `{task_id}`, the task's `vars` (with `glob`, `{path}`, `{name}`, `{stem}`), `{in_dir}`, `{out_dir}`. All of them are listed in Values in templates of `references/job.md` in the `dispatch-tasks` skill.
+- `{…}` stands for the task's values, each passed as one word (code inside the command, such as the text for `sh -c`, must not contain them): `{task_id}`, the task's `vars` (with `glob`, `{path}`, `{name}`, `{stem}`), `{in_dir}`, `{out_dir}`. All of them are listed in Values in templates of `references/job.md` in the `dispatch-tasks` skill.
 - Exit code 0 means the engine finished, and the job's `done` checks then decide whether the task is done. Exit code 2 fails it at once; another code is retried as `limits.retries` says.
 - `./` is not resolved, and a file of the job folder is not sent to workers. Write the script inside the command, or call a program installed on every worker's machine.
 
@@ -160,6 +160,6 @@ Check: `plugins list --json` shows a YAML receiver; try the command or function 
 
 A folder `templates/<name>/` holding `job.yaml`, its prompt template (`prompt.md` unless `prompt.template` names another; a `shell` job needs none) and whatever the job needs. `<name>` is made of letters, digits, `.`, `_`, `-`. `agent-fleet new <name> <folder>` copies it to a folder that does not exist yet, and `new --list` lists the templates. Job definition fields are in `references/job.md` of the `dispatch-tasks` skill. Only `job.yaml` and the prompt template go to the ledger, so a command in the job cannot count on other files of the job folder on a worker's machine.
 
-The `name` of the template's `job.yaml` is what the folder's `runs` is matched against. The copy is only a start: the user supplies the input files, sets the places and names this ledger's machines in `runners`. `run <folder> validate` passes even when the input folder has no file yet, with no task for a `glob` job, so check the task count it prints.
+The `name` of the template's `job.yaml` is what the folder's `runs` is matched against. The copy is only a start: the user supplies the input files, sets the places and names this ledger's machines in `runners`. `run <folder> validate` passes with a warning while the input folder of a `glob` job has no file.
 
 Check: `new --list` lists the template, and a copy made with `new`, with its places and workers filled in, passes `run <folder> validate`.

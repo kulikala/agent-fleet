@@ -15,21 +15,22 @@ The tool is in the `dispatch-tasks` skill, and needs [uv](https://docs.astral.sh
 - Constraints:
   - Before this machine joins a ledger that anyone but the user can write to (ask when unsure), tell the user [who can run what](#who-can-run-what) and let them decide.
   - The user names this machine and the synced folder. The person who runs this machine chooses which engine accounts are signed in on it and its [machine limits](#machine-limits); the person who starts a run picks one of those accounts for each worker in the job's `runners`.
-  - You can set up only the machine you are on. Ask whoever runs another machine to set it up.
+  - Set up only the machine you are on; another machine is for whoever runs it.
   - A plugin folder's code runs as the user, so tell the user what a folder adds before registering it for the first time.
   - [Leave](#stop-or-leave) a ledger for good only when the user says so.
-- Completion of a setup or repair: `agent-fleet doctor` prints `"ok": true`, and its `timer` check (`<kind>: <state>`) has the state `timer` or `loop`, or the user chose to do without a [timer](#launcher-and-timer). `ok` covers neither the timer nor the engines' logins. `agent-fleet plugins list` shows only whether each engine's command is found, so check the login of each engine in use with that engine's own tool, and ask the person who runs the machine to log in where it is missing.
-- Completion of leaving: `agent-fleet timer remove` prints an empty `kept` and, under `stop`, neither `ledger_error` nor `not_released`. `kept` lists a launcher still in use ([Stop or leave](#stop-or-leave)). The other two mean the ledger could not be read or written and may still hold tasks for this machine: remove the cause they report, then run `agent-fleet stop --all` again until neither appears.
+- Completion of a setup or repair: `agent-fleet doctor` prints `"ok": true`, and the detail of its `timer` check ends with `timer` or `loop`, or the user chose to do without a [timer](#launcher-and-timer). `ok` covers neither the timer nor the engines' logins. `agent-fleet plugins list` shows only whether each engine's command is found, so check the login of each engine in use with that engine's own tool, and ask the person who runs the machine to log in where it is missing.
+- Completion of leaving: `agent-fleet timer remove` prints an empty `kept` and, under `stop`, neither `ledger_error` nor `not_released`. `kept` lists a launcher that remains because a command made by `shim --dir` still uses it ([Stop or leave](#stop-or-leave)). The other two mean the ledger could not be read or written and may still hold tasks for this machine: remove the cause they report, then run `agent-fleet stop --all` again until neither appears.
 
 ## What a machine needs
 
 The machine that starts runs and each machine with workers need:
 
 - the `dispatch-tasks` skill
-- the settings `host` (a name no other machine of the ledger uses), `ledger` (a [place](references/settings.md#places), in the synced folder when several machines share it) and `roots.<name>` for each `<root>:` that places use, set with `config set`. A root name stands for one shared folder: every machine uses the same names and maps each to its own path of that folder. With one machine, a root can be any local folder, and the ledger can be under `~/`.
-- the [launcher and the timer](#launcher-and-timer). The timer comes last, because installing it launches what already waits in the ledger for this machine ([Joining a ledger](#joining-a-ledger)).
+- the settings `host` (a name no other machine of the ledger uses), `ledger` (a [place](references/settings.md#places), in the synced folder when several machines share it) and `roots.<name>` for each `<root>:` that places use, set with `config set`. Every machine uses the same root names and maps each to its own path of the shared folder. With one machine, a root can be any local folder, and the ledger can be under `~/`.
 - a login for each engine it uses
+- the [launcher](#launcher-and-timer)
 - each [plugin folder](#plugin-folders) whose engines its workers use
+- the [timer](#launcher-and-timer), installed last, because it launches what already waits in the ledger for this machine ([Joining a ledger](#joining-a-ledger))
 
 All settings keys and the forms of a place are in [references/settings.md](references/settings.md).
 
@@ -37,13 +38,13 @@ All settings keys and the forms of a place are in [references/settings.md](refer
 
 `agent-fleet shim` creates the launcher, a small script that the timer and workers call; with `--dir <folder on PATH>` it also puts an `agent-fleet` command there. The launcher remembers the skill it was made from. If that moves, it searches only the skill install folders below the home folder, so for an installation inside a project (`.claude/skills/dispatch-tasks`), run that installation's `scripts/agent-fleet shim`, and again if the project moves.
 
-`agent-fleet timer install` starts the timer, which runs the periodic step every 2 minutes (the `timer_seconds` setting): it restarts workers that stopped early and applies requests from other machines. It is a LaunchAgent on macOS or a systemd user timer on Linux (without systemd, a background `tend --loop`). There is one per OS user account, and it keeps using the settings file that was in effect at its install (`AGENT_FLEET_CONFIG`, else the default), so install it with the settings file this machine is to work with; a later install replaces it. Without a timer, run `agent-fleet tend` when needed, or leave `agent-fleet tend --loop` running.
+`agent-fleet timer install` starts the timer, which runs the periodic step every 2 minutes (the `timer_seconds` setting): it restarts workers that stopped early and applies requests from other machines. Without a timer service on the machine, it is a background `tend --loop`, which ends when the machine restarts. There is one per OS user account, and it keeps using the settings file that was in effect at its install (`AGENT_FLEET_CONFIG`, else the default), so install it with the settings file this machine is to work with; a later install replaces it. If the user does without a timer, the periodic step runs only when someone runs `agent-fleet tend` or keeps `agent-fleet tend --loop` running.
 
 ## Joining a ledger
 
 The joining machine takes the ledger place and the root names from the person who starts runs (`agent-fleet config show` on their machine), and gives them its `host`, which they confirm no other machine uses. `doctor` cannot see files that have not arrived, so it can report `ok` before the folder has finished syncing. Compare `agent-fleet runs` with its output on the machine of the person who starts runs; a run missing here has not arrived yet.
 
-The person who starts runs decides which workers this machine has, with an entry under `runners` in `job.yaml` that names this `host`, or a `worker.add` request. A worker is started once it gets a start request, on the page or with `agent-fleet op`, and takes no task before that: `fleet.start` (which `start --go` sends) covers the workers on every machine except those stopped with `worker.stop`, and `worker.start` covers one. A worker added with `worker.add` needs a start request of its own. A started worker on this machine launches (its process runs) at the next periodic step, when the run has a task for it. These requests can also be sent from this machine.
+The person who starts runs decides which workers this machine has, with an entry under `runners` in `job.yaml` that names this `host`, or a `worker.add` request. A worker is started once it gets a start request, on the page or with `agent-fleet op`, and takes no task before that: `fleet.start` (which `start --go` sends) covers the workers on every machine except those stopped with `worker.stop`, and `worker.start` covers one. A worker added with `worker.add` needs a start request of its own. A started worker on this machine launches (its process runs) at the next periodic step, when the run has a task for it.
 
 A run already in the ledger can name this `host`. Before installing the timer, find in `agent-fleet run <run-id> status --json` the entries of `runners` with this `host`: those whose `stopped` is `false` are started and will launch. Tell the user what will run. If they do not want a run to run here, `agent-fleet stop <run-id>` keeps this machine out of it until `resume <run-id>`. The periodic step also writes this machine's name and engines to the ledger and reads how much of their plan limits its workers' accounts have used, started or not.
 
@@ -57,7 +58,7 @@ A plugin folder adds extensions of agent-fleet, engines among them (for what it 
 
 `agent-fleet stop --all` stops everything on this machine; unfinished tasks taken here become free for other workers, and nothing starts here, `timer install` included, until `agent-fleet resume --all`, so setting up a stopped or departed machine again begins with that command. `resume --all` also lifts every `stop <run-id>` of this machine, and with a timer installed the next periodic step launches every started worker of this `host`: before it, tell the user what will run, as in "Joining a ledger".
 
-To leave for good, `agent-fleet timer remove` stops everything here, removes the timer and removes the launcher. It keeps the launcher while a command made by `shim --dir` remains, and lists that command: delete it, then run `timer remove` again through the launcher's path. The skill, the settings and the stop remain: with the stop in place, no worker from the ledger starts here. The `ledger` setting stays, so after `resume` this machine takes part again; if the user wants it cut off from that ledger for good, also `config unset ledger`, after the [completion of leaving](#contract) holds, because releasing held tasks needs the setting.
+To leave for good, `agent-fleet timer remove` stops everything here, removes the timer and removes the launcher. It keeps the launcher while a command made by `shim --dir` remains, and names that command as the reason: delete the command, then run `timer remove` again through the launcher's path. The skill and the settings remain, and the machine stays stopped, so no worker from the ledger starts here. The `ledger` setting stays, so after `resume` this machine takes part again; if the user wants it cut off from that ledger for good, also `config unset ledger`, after the [completion of leaving](#contract) holds, because releasing held tasks needs the setting.
 
 ## Machine limits
 
