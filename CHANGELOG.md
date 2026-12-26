@@ -2,34 +2,53 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/).
 
+## 0.3.0 - 2026-12-26
+
+### Added
+
+- Warnings about likely mistakes in a job or in a machine's settings, such as a misspelled field, before workers start.
+
+### Changed
+
+- A `{...}` value in a shell command is always a single word, and some values inside code for `sh -c`, `ssh` and similar programs stop the job. Check your jobs against [Values in templates](skills/dispatch-tasks/references/job.md#values-in-templates).
+- Jobs that make one task per file skip hidden files such as `.DS_Store`.
+
+### Fixed
+
+- Empty values, `true`, `false` and dates reach a task as you wrote them.
+- A task whose results cannot be saved to the output folder is retried or fails, instead of stopping the worker.
+
+### Security
+
+- A crafted file name in the input folder could run commands on a worker's machine, in jobs that use file names in shell commands. Update every machine that has workers.
+
 ## 0.2.1 - 2026-12-25
 
 ### Changed
 
-- The task history on the page and in the ledger shows the engine's error message when a task fails, so the cause can be read from any machine. Common forms of keys and tokens are removed from it, but a secret in another form stays readable to everyone with access.
+- When a task fails, its history shows the engine's error message, so you can find the cause from any machine. Everyone with access to the page or the ledger can read the message.
 
 ### Fixed
 
-- A sidecar-agent task stopped at a usage cap or time limit continues by itself instead of failing with exit code 2, and the stopped run is counted in sidecar-agent's usage records. Retry the tasks that have already failed with that code. If a stopped task's session was lost, such as after the machine restarted, the task starts over.
+- sidecar-agent tasks continue by themselves after a usage cap or time limit. Retry the tasks that already failed with exit code 2.
 - On WSL, `doctor` no longer reports small files on a Windows drive as online-only.
 
 ## 0.2.0 - 2026-12-25
 
 ### Added
 
-- **Refresh status** in the Fleet menu (⋯) checks every machine and reads the usage of all workers again. Update every machine that has workers: the request is not completed until all of them answer, and earlier versions cannot.
-- **Send changes together** on the Settings tab keeps changes to workers and tasks as drafts until you send them all at once.
+- **Refresh status** in the Fleet menu (⋯) brings the status and usage of every machine up to date. Update every machine that has workers to use it.
+- **Send changes together** on the Settings tab lets you prepare several changes to workers and tasks and send them in one step.
 
 ### Fixed
 
-- Starting the Fleet or changing something on the page could leave the page unchanged while the agent asked you in the conversation to confirm it. The agent is now told to apply what you do on the page without asking again.
+- The Fleet starts, and your changes on the page apply, without the agent asking you to confirm them in the conversation.
 
 ## 0.1.1 - 2026-12-25
 
 ### Changed
 
-- The task list shows a file in a task's fields by its file name instead of its full path. Task and history details also show the file's folder and let you copy the file's path.
-- A task without a name shows its ID, followed by the first text field that is not a file path, if any. It no longer shows a file path as its name.
+- Tasks show files by name instead of by full path, and the task details let you copy the path.
 
 ### Fixed
 
