@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-from . import config, names, places, shellvalues
+from . import config, jobcheck, names, places, shellvalues
 from .i18n import render, t
 
 SCHEMA = names.JOB_SCHEMA
@@ -32,6 +32,14 @@ PIN_KEYS = ('pin_runner', 'pin_host')
 
 class ValidationError(ValueError):
     pass
+
+
+class Loader(yaml.SafeLoader):
+    """YAML that keeps a date as the text it is: the ledger is JSON, which has no dates."""
+
+
+Loader.yaml_implicit_resolvers = {first: [rule for rule in rules if rule[0] != 'tag:yaml.org,2002:timestamp']
+                                  for first, rules in yaml.SafeLoader.yaml_implicit_resolvers.items()}
 
 
 def usable_id(value):
@@ -244,11 +252,70 @@ def check_engines(job, host):
 def read(def_dir):
     root = Path(def_dir).resolve()
     try:
-        job = yaml.safe_load((root / 'job.yaml').read_text(encoding='utf-8'))
-    except (OSError, yaml.YAMLError) as e:
+        job = yaml.load((root / 'job.yaml').read_text(encoding='utf-8'), Loader=Loader)
+    except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
         raise ValidationError(t('cli.job.unreadable', reason=str(e))) from e
     validate(job)
     return root, job
+
+
+def _listed(command, root, in_dir):
+    """The tasks that tasks.command prints, one JSON object per line."""
+    env = dict(os.environ, AGENT_FLEET_IN_DIR=str(in_dir))
+    try:
+        result = subprocess.run(command, shell=True, cwd=root, env=env, text=True, capture_output=True, timeout=120)
+    except (subprocess.TimeoutExpired, UnicodeDecodeError) as exc:
+        raise ValidationError(t('cli.job.command_failed', reason=str(exc))) from exc
+    if result.returncode:
+        raise ValidationError(t('cli.job.command_failed', reason=f'{result.returncode}: {result.stderr.strip()[-500:]}'))
+    rows = []
+    for number, line in enumerate(result.stdout.splitlines(), 1):
+        if line.strip():
+            try:
+                rows.append(json.loads(line))
+            except ValueError as exc:
+                raise ValidationError(t('cli.job.command_line', number=number, line=line[:120])) from exc
+    return rows
+
+
+def _found(glob, in_dir):
+    """A task for each file that tasks.glob finds. Hidden files such as .DS_Store count only when the pattern names them."""
+    if not in_dir.is_dir():
+        raise ValidationError(t('cli.job.no_input_folder', path=str(in_dir)))
+    hidden = any(part.startswith('.') for part in Path(glob['pattern']).parts)
+    rows, unusable, first = [], [], {}
+    try:
+        for item in sorted(in_dir.glob(glob['pattern'])):
+            relative = item.relative_to(in_dir)
+            if not item.is_file() or not hidden and any(part.startswith('.') for part in relative.parts):
+                continue
+            values = {'stem': item.stem, 'name': item.name, 'path': str(relative)}
+            task_id = glob.get('id', '{stem}').format(**values)
+            if not usable_id(task_id):
+                unusable.append(str(relative))
+            elif task_id in first:
+                raise ValidationError(t('cli.job.glob_same_id', task=task_id, one=first[task_id], two=str(relative)))
+            first.setdefault(task_id, str(relative))
+            rows.append({'id': task_id, 'vars': values})
+    except ValidationError:
+        raise
+    except (KeyError, IndexError, AttributeError, ValueError, NotImplementedError) as exc:
+        raise ValidationError(t('cli.job.glob_invalid', reason=str(exc))) from exc
+    if unusable:
+        shown = ', '.join(name.encode('utf-8', 'replace').decode() for name in unusable[:5])
+        raise ValidationError(t('cli.job.glob_names', files=shown + (', …' if len(unusable) > 5 else ''), count=len(unusable), rule=t('cli.job.id_rule')))
+    return rows
+
+
+def _value(value):
+    """A value of `vars` as the templates and the ledger take it. YAML reads an empty value and `yes` as other things than text."""
+    if isinstance(value, list):
+        return [_value(item) for item in value]
+    if value is None:
+        return ''
+    if isinstance(value, bool):
+        return 'true' if value else 'false'
+    return value
 
 
 def load(def_dir):
@@ -259,22 +326,22 @@ def load(def_dir):
     if 'list' in source:
         rows = source['list']
     elif 'command' in source:
-        env = dict(os.environ, AGENT_FLEET_IN_DIR=str(in_dir))
-        result = subprocess.run(source['command'], shell=True, cwd=root, env=env, text=True, capture_output=True, check=True, timeout=120)
-        rows = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+        rows = _listed(source['command'], root, in_dir)
     else:
-        g = source['glob']
-        rows = []
-        for item in sorted(in_dir.glob(g['pattern'])):
-            if not item.is_file():
-                continue
-            values = {'stem': item.stem, 'name': item.name, 'path': str(item.relative_to(in_dir))}
-            rows.append({'id': g.get('id', '{stem}').format(**values), 'vars': values})
+        rows = _found(source['glob'], in_dir)
     validate(job, rows)
     definitions = []
     for row in rows:
         d = {'vars': {}, 'weight': 1, 'priority': 0, 'after': [], 'stage': job.get('stages', [''])[0] if job.get('stages') else '', 'skip': ''}
         d.update(row)
+        if any(isinstance(value, dict) for value in d['vars'].values()):
+            raise ValidationError(t('cli.job.task_vars_mapping', task=d['id']))
+        d['vars'] = {key: _value(value) for key, value in d['vars'].items()}
+        for key, value in d['vars'].items():
+            try:
+                ''.join(map(str, value if isinstance(value, list) else [value])).encode('utf-8')
+            except UnicodeEncodeError as exc:       # a file name of Linux can be any bytes; the ledger is UTF-8
+                raise ValidationError(t('cli.job.not_utf8', name=key, task=d['id'], value=ascii(value))) from exc
         definitions.append(d)
     try:
         shellvalues.check(job, definitions)
@@ -304,12 +371,15 @@ def freeze(def_dir, host, warnings=None):
     except OSError as e:
         if template_name:
             raise ValidationError(t('cli.job.template_unreadable', name=template_name)) from e
+    source = (root / 'job.yaml').read_text(encoding='utf-8')
+    if warnings is not None:
+        warnings += jobcheck.warnings(job, definitions, template, source)
     try:
         place = places.written(places.absolute(def_dir))
     except ValueError:
         place = ''
     return {'run_id': run_id_for(def_dir, job), 'name': job['name'], 'job': job, 'tasks': definitions, 'template': template,
-            'source': (root / 'job.yaml').read_text(encoding='utf-8'), 'def_dir': place,
+            'source': source, 'def_dir': place,
             'made_at': dt.datetime.now(dt.timezone.utc).isoformat(), 'host': host}
 
 

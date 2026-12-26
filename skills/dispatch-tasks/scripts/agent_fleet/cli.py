@@ -124,9 +124,10 @@ def main(argv=None):
     try:
         cmd = args.command
         if cmd == "validate":
-            job, definitions = job_module.load(args.run)
-            warnings = [i18n.render(item) for item in job_module.check_engines(job, config.host())]
-            emit({"valid": True, "run_id": job_module.run_id_for(args.run, job), "tasks": len(definitions)} | ({"warnings": warnings} if warnings else {}))
+            found = []
+            definition = job_module.freeze(args.run, config.host(), found)
+            warnings = [i18n.render(item) for item in found]
+            emit({"valid": True, "run_id": definition["run_id"], "tasks": len(definition["tasks"])} | ({"warnings": warnings} if warnings else {}))
             return 0
         if cmd == "simulate" and (Path(args.run).expanduser() / "job.yaml").is_file():
             emit(simulate_definition(args.run, args.host, args.hours, args.seed))
@@ -170,7 +171,7 @@ def main(argv=None):
             if args.json:
                 emit(value)
             else:
-                print(f"{value['job']['title']}: " + " ".join(
+                print(f"{value['job']['title'] or value['job']['name']}: " + " ".join(
                     f"{key}={val}" for key, val in value["totals"].items()))
         elif cmd == "simulate":
             from .simulate import simulate

@@ -145,6 +145,13 @@ def _check(parts, value):
         raise ConfigError('work_dir must be an absolute path or start with ~/')
 
 
+def check(key, value):
+    """Refuse a value of a top-level key that `config set` would refuse; the settings file can also be written by hand."""
+    _check([key], value)
+    if key == 'events' and isinstance(value, dict) and value.get('dir'):
+        _check([key, 'dir'], value['dir'])
+
+
 def _whole_within(value, bounds):
     return isinstance(value, int) and not isinstance(value, bool) and bounds[0] <= value <= bounds[1]
 

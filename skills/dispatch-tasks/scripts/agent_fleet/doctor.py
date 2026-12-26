@@ -9,7 +9,7 @@ import stat
 import uuid
 from pathlib import Path
 
-from . import config, events, ledger, names, places, timer
+from . import config, events, jobcheck, ledger, names, places, timer
 from .i18n import t
 
 SAMPLE = 200   # how many existing ledger files are looked at for placeholders
@@ -120,6 +120,15 @@ def run():
         made = os.environ.get(names.env('MACHINE_ID')) or (config.state_dir() / 'machine-id').read_text(encoding='utf-8').strip()
     except OSError:
         made = ''
+    for key, value in config.load().items():
+        if key not in config.KEYS:
+            meant = jobcheck.near(str(key), config.KEYS)
+            warnings.append({'check': 'config.key', 'detail': t('cli.doctor.key_near', item=str(key), near=meant) if meant else t('cli.doctor.key', item=str(key))})
+        elif key not in ('host', 'usage_cap') and value is not None:      # these two have a check of their own
+            try:
+                config.check(key, value)
+            except config.ConfigError as exc:
+                add(f'config.{key}', False, exc)
     add('config.machine_id', True, made[:8] + '...' if made else t('cli.doctor.on_first_use'))
     for name, path in config.roots().items():
         add(f'roots.{name}', path.is_dir(), str(path) if path.is_dir() else t('cli.doctor.no_folder', path=str(path)))
