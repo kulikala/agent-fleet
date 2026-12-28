@@ -2,6 +2,17 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/).
 
+## 0.4.0 - 2026-12-28
+
+### Added
+
+- The page shows each worker's agent-fleet version and warns you when a worker, or a machine without workers, is on an older version than the others.
+- The page and messages can call the tool by a name of your own. See [Languages](skills/customize-fleet/references/languages.md#packs-of-a-plugin-folder).
+
+### Changed
+
+- Workers on 0.3.0 or earlier are stopped in jobs whose shell commands or permission rules use task values, such as file names, that contain spaces or shell symbols. These workers start again once you update agent-fleet on their machines.
+
 ## 0.3.0 - 2026-12-26
 
 ### Added
