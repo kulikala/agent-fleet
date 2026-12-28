@@ -5,6 +5,7 @@ module returns to the tools as it is.
   page next      confirm the previous round and wait until there is something to do; return the files of the status parts that
                  changed (to upload as assets) and the assets to delete
   page plan      take the requests from the DB into the ledger, and return the ops that write the references and the replies
+  page take      the main session's own way to take in requests at once, from the file its tool saved the DB's requests in
   page versions  when a write was refused for a version mismatch, learn the versions again and rebuild the ops
 The only things the updater copies out are the ids of assets and the replies of the requests that changed.
 """
@@ -368,8 +369,10 @@ def _wait(slug, token, updater, board, handover):
             found = live.survey(memory, board.digests, live.viewer_docs(slug, memory, board.rows), board.active(), now)
             event_at = now if found['pending'] else event_at
             human_at = now if found['answered'] else human_at
+            active = bool(board.active())
+            engaged = not active and pace.warm(now, human_at) and live.session_state() not in ('', 'idle')
             todo, why = pace.decide(pace.Facts(
-                now=now, active=bool(board.active()), events=found['events'], loose=found['loose'], poked=poked != updater['poked'], garbage=bool(memory['garbage']),
+                now=now, active=active, engaged=engaged, events=found['events'], loose=found['loose'], poked=poked != updater['poked'], garbage=bool(memory['garbage']),
                 polled_at=updater['polled_at'], event_at=event_at, human_at=human_at))
             clocks = {'event_at': event_at, 'human_at': human_at}
             if todo == pace.WRITE:
@@ -434,8 +437,9 @@ def _compose(slug, assets=None, change=None):
         return live.compose(memory, lambda: live.viewer_docs(slug, memory, {r: ops.Store(q).rows() for r, q in queues.items()}), assets)
 
 
-def _take(slug, **source):
-    """Take in requests and apply this machine's part at once. Newly accepted requests for the agent are added to the notice to the main session."""
+def _take(slug, notify=True, **source):
+    """Take in requests and apply this machine's part at once. Newly accepted requests for the agent (fresh_agent) are added to the notice to the main session,
+    unless it is the one taking them in (notify=False)."""
     result = take_in(slug, **source)
     fresh = {(a['run'], a['id']) for a in result['accepted']}
     dispatcher.tend_now([run for run, _ in fresh])
@@ -443,10 +447,9 @@ def _take(slug, **source):
         with live.editing(slug) as memory:
             if memory['updater']:
                 memory['updater']['human_at'] = time.time()
-    agent = {}
-    for item in result['agent']:
-        if (item['run'], item['id']) in fresh:
-            agent.setdefault(item['run'], []).append(item['id'])
+    agent, result['fresh_agent'] = {}, [item for item in result['agent'] if (item['run'], item['id']) in fresh]
+    for item in result['fresh_agent'] if notify else ():
+        agent.setdefault(item['run'], []).append(item['id'])
     for run_id, ids in agent.items():
         job = dispatcher.open_queue(run_id).job
         live.record_requests(run_id, job.get('title') or job['name'], ids)
@@ -466,7 +469,45 @@ def paste(slug, text):
     if not slug:
         return take_file(text)
     result = _take(slug, text=text)
+    del result['fresh_agent']
     return result | {'page': live.poke(slug)}
+
+
+def _saved_requests(text):
+    """The content of the DB's requests from a saved db_list: one JSON object per line with id and data."""
+    found = {}
+    for line in filter(str.strip, text.split('\n')):   # splitlines would also split at U+2028 and the like inside a text
+        try:
+            doc = json.loads(line)
+        except (ValueError, RecursionError):
+            doc = None
+        if not isinstance(doc, dict) or not isinstance(doc.get('id'), str) or not isinstance(doc.get('data'), dict):
+            raise ValueError(t('cli.page.take.form'))
+        found[doc['id']] = doc['data']
+    return found
+
+
+def take(slug, text):
+    """Take in the requests the main session saved, and tell it what is left to do. A running updater writes the replies; without
+    one, the ops that write them are returned, so that the page answers before an updater has started."""
+    live.registered(slug)
+    alive = live.running(slug)
+    result = _take(slug, notify=False, requests=_saved_requests(text))
+    value = {'accepted': [{k: a[k] for k in ('run', 'id')} for a in result['accepted']], 'rejected': [r['id'] for r in result['rejected']],
+             'updater_running': alive}
+    todo = []
+    if alive:
+        live.poke(slug)
+    else:
+        plan = _compose(slug, change=lambda memory: live.confirm(memory, ''))
+        if plan['ops']:
+            value['ops'] = plan['ops']
+            todo.append(t('cli.page.take.write', slug=slug))
+        todo.append(t('cli.page.take.start', command=f'{_tool()} page brief --slug {slug}' + (f' --ok {plan["plan"]}' if plan['ops'] else '')))
+    if agent := [{k: a[k] for k in ('run', 'id', 'kind', 'target', 'text', 'from_owner')} for a in result['fresh_agent']]:
+        value['agent'] = agent
+        todo.append(t('cli.page.take.agent'))
+    return value | {'next': todo}
 
 
 def versions_round(slug, pairs=(), forget=False):
@@ -530,11 +571,13 @@ def _brief_text(slug, tool):
     ])
 
 
-def brief(slug):
-    """The brief given to the updater. The main session passes this output as it is to a haiku sub-agent run in the background."""
+def brief(slug, ok=''):
+    """The brief given to the updater. The main session passes this output as it is to a haiku sub-agent run in the background.
+    ok: the plan of page take, once its ops were written."""
     live.registered(slug)
     if not live.running(slug):   # while one is running, only print the brief; the handover is settled when the next updater calls page next --start
         with live.editing(slug) as memory:
+            live.confirm(memory, ok)
             memory['updater'] = {'briefed': time.time()}   # so that a page poke before it starts does not ask for a second start
         live.beat(slug)
     return _brief_text(slug, _tool()).strip()
@@ -580,5 +623,7 @@ def command(args):
     if name == 'poke':
         return live.poke(slug) if slug else [live.poke(s) for s in live.all_pages()]
     if name == 'brief':
-        return brief(slug)
+        return brief(slug, ok=args.ok)
+    if name == 'take':
+        return take(slug, sys.stdin.read() if args.file == '-' else Path(args.file).read_text(encoding='utf-8'))
     return show(slug)

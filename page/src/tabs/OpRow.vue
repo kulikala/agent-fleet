@@ -19,6 +19,6 @@ const { openFresh, opDetail, opTarget, top } = useFleet()
     <td class="font-bold">{{ opKind(o.kind) }}</td>
     <td class="max-w-[22em] muted"><span class="cut" :title="tr(opDetail(o))">{{ tr(opDetail(o)) }}</span></td>
     <td><op-chip :s="o.st"></op-chip></td>
-    <td class="max-w-[24em] muted"><span class="cut" :title="tr(o.error || o.result)" v-html="renderInline(tr(o.error || o.result))"></span></td>
+    <td class="max-w-[24em] muted"><span class="cut" :title="tr(o.error || (o.st === 'asking' ? o.asking : o.result))" v-html="renderInline(tr(o.error || (o.st === 'asking' ? o.asking : o.result)))"></span></td>
   </tr>
 </template>

@@ -34,7 +34,8 @@ _cache = {}
 _finding = False                # looking for plugin folders, which may itself ask for a text
 # cli.changes.*: the lines of what changed, which appear only in the notice to a session
 AGENT_PREFIXES = ('cli.page.brief.', 'cli.prompt.', 'cli.live.notice.', 'cli.changes.')
-AGENT_KEYS = {'cli.notify.prompt', 'cli.notify.quote_note', 'cli.page.stop.restart'}
+AGENT_KEYS = {'cli.notify.prompt', 'cli.notify.quote_note', 'cli.page.stop.restart',
+              'cli.page.take.write', 'cli.page.take.start', 'cli.page.take.agent'}
 
 
 def agent_only(key):

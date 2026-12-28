@@ -402,13 +402,15 @@ function createFleet (sets: DataSet[]) {
     const m = new Map()
     for (const o of local) m.set(o.id, { ...o, st: o.via === 'draft' ? 'draft' : o.via === 'paste' ? 'unsent' : 'requested' })
     for (const [id, o] of requests) m.set(id, { ...m.get(id), ...o, st: 'requested' })
-    for (const [id, o] of replies) m.set(id, { ...o, st: o.state })
+    for (const [id, o] of replies) m.set(id, { ...o, st: o.state === 'accepted' && o.asking ? 'asking' : o.state })
     // Requests to open a file only serve the panel display, so they are not listed
     return [...m.values()].filter(o => o.kind !== 'file.open').sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
   })
   const ops = computed(() => allOps.value.filter(o => o.run === runName.value))
-  const isOpen = o => ['draft', 'unsent', 'requested', 'accepted'].includes(o.st)
+  const isOpen = o => ['draft', 'unsent', 'requested', 'accepted', 'asking'].includes(o.st)
   const openOps = computed(() => ops.value.filter(isOpen))
+  // Requests that wait for the owner to answer the session in the conversation
+  const askingOps = computed(() => openOps.value.filter(o => o.st === 'asking'))
   const doneOps = computed(() => ops.value.filter(o => !isOpen(o)))
   // Requests with no acceptance reply after the waiting time (owner). Those for which the session could not be woken are included at once
   const isLate = o => o.st === 'requested' && conn.role === 'owner' && (!!o.noWake || !['wait', 'available'].includes(conn.wake) || now.value - (Date.parse(o.at) || 0) > cfg.receipt_ms)
@@ -460,6 +462,8 @@ function createFleet (sets: DataSet[]) {
     if (!all) return null
     const mine = only ? all.filter(only) : all
     const open = mine.filter(isOpen)
+    const asking = open.find(o => o.st === 'asking')
+    if (asking) return { key: 'asking', label: t('ui.fleet.mark.asking'), title: tr(asking.asking) }
     if (open.some(isLate)) return { key: 'late', label: t('ui.fleet.mark.late'), title: LATE_NOTE() }
     if (open.some(o => o.st === 'requested')) return conn.role === 'owner' ? { key: 'wait', label: t('ui.fleet.mark.wait'), title: t('ui.fleet.mark.wait_title') } : { key: 'late', label: t('ui.fleet.mark.sent'), title: GUEST_NOTE() }
     if (open.some(o => o.st === 'accepted')) return { key: 'taken', label: t('ui.fleet.mark.taken'), title: t('ui.fleet.mark.taken_title') }
@@ -614,7 +618,8 @@ function createFleet (sets: DataSet[]) {
       told.set(id, s)
       if (prev === undefined || prev === s) continue
       const name = kind ? kindMsg(kind) : msg('ui.fleet.toast.operation')
-      if (s === 'accepted') say(msg('ui.fleet.toast.accepted', { name }))
+      if (s === 'asking') say(msg('ui.fleet.toast.asking'))
+      else if (s === 'accepted' && prev !== 'asking') say(msg('ui.fleet.toast.accepted', { name }))
       else if (s === 'applied') say(msg('ui.fleet.toast.applied', { name }))
       else if (s === 'rejected' || s === 'failed') say(msg(s === 'rejected' ? 'ui.fleet.toast.rejected' : 'ui.fleet.toast.failed', { name, reason: result || '' }))
     }
@@ -1220,7 +1225,7 @@ function createFleet (sets: DataSet[]) {
     ops, fleetState, fleetMeta, startReason, setRun, confirmFleetStop, confirmRunnerStop, runnerMenu, runnerPanelMenu, taskMenu, setPriority, canPin, pinReason,
     er, pEdit, erErr, erDiff, erBad, applyEdit, pinKey, pinLabel, pinHost, setPin, PRIO, prioKey, tq, sendTaskReq, cancelTaskReq,
     setConcurrency, concMax, setAlive, nr, nrErrs, nrBad, nrSeen, nrTried, nrShow, pcOptions, addRunner,
-    runLanguage, runLanguageSet, runLanguageOp, setRunLanguage, closed, locked, lockReason, canComment, usageOf, reloadOf, reloadUsage, openOps, doneOps, unsent, toCopy, paste, pasteOf, isLate, applyList, runName, cancelOp, resendAll, opsOf, pendingOf, markOf, toast, runnerView, runPhase, fleetPhase, taskNow, fleetMark, isOn, prioOf, canRetry, canRedo, canRerun, confirmRedo, retryLabel, noWorkerRunning, busyOf, drafts, sendAll, confirmDiscard, fleetMenu, opTarget, opDetail, confirmClose
+    runLanguage, runLanguageSet, runLanguageOp, setRunLanguage, closed, locked, lockReason, canComment, usageOf, reloadOf, reloadUsage, openOps, askingOps, doneOps, unsent, toCopy, paste, pasteOf, isLate, applyList, runName, cancelOp, resendAll, opsOf, pendingOf, markOf, toast, runnerView, runPhase, fleetPhase, taskNow, fleetMark, isOn, prioOf, canRetry, canRedo, canRerun, confirmRedo, retryLabel, noWorkerRunning, busyOf, drafts, sendAll, confirmDiscard, fleetMenu, opTarget, opDetail, confirmClose
   }
 }
 

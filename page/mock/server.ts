@@ -45,6 +45,7 @@ export interface FleetConfig {
   status: boolean
   updater: boolean
   waits: Record<string, unknown>
+  question: string
   statusSkew: number
   faults: Faults
   [more: string]: any
@@ -123,7 +124,7 @@ const DECLARED_ENGINES = {
 // Settings of the mock. delays are in milliseconds. A fault is used up once per count
 export function fleetConfig (): FleetConfig {
   return {
-    // pickup: from the message until page poke, step: from page plan until the DB write,
+    // pickup: from the message until the session acts on it, step: from page plan until the DB write,
     // agent: until the agent answers a request, status: pause after a round that wrote something
     delays: { pickup: 2000, step: 1500, agent: 2500, status: 800 },
     tendEvery: 4000,
@@ -131,6 +132,7 @@ export function fleetConfig (): FleetConfig {
     status: true,             // false: do not upload the status (the display update does not come)
     updater: true,            // false: stop the updater (after the round in progress)
     waits: {},                // values that replace the page's wait times (receipt_ms and so on), used from the next load
+    question: '',             // the agent asks the user this about a request and goes on once it is emptied
     statusSkew: 0,            // write the status time (generated) this many seconds earlier (the session machine's clock is behind)
     faults: {
       reject: 0,              // break the arguments of the next request before the tool sees it, so that it is rejected
@@ -437,6 +439,24 @@ export async function startMock (opts: MockOptions = {}) {
       } catch (e: any) { say('error', String(e?.message || e)) } finally { queued-- }
     }, delay)
   }
+  // A message from the page: the session follows the steps in it (page take), which take in the requests without the updater
+  function takeRequests () {
+    queued++
+    setTimeout(async () => {
+      say('wake', 'message from the page')
+      try {
+        const saved = Object.entries(readRequests()).map(([id, data]) => JSON.stringify({ id, data })).join('\n')
+        called = true
+        const out = await cliAs({ stdin: saved }, 'page', 'take', '--slug', SLUG, '--file', '-')
+        if (!out.updater_running) {
+          let plan = ''
+          try { if (out.ops) { dbWrite(out.ops); plan = out.next.join(' ').match(/--ok ([0-9a-f]{8})/)[1] } } catch (e: any) { if (e.code !== 'version_mismatch') throw e }
+          await cli('page', 'brief', '--slug', SLUG, ...(plan ? ['--ok', plan] : [])); stop = null; first = true
+        }
+        if (out.agent) { queued++; answerRequests().catch(e => say('error', String(e?.message || e))).finally(() => { queued-- }) }
+      } catch (e: any) { say('error', String(e?.message || e)) } finally { queued-- }
+    }, fleet.delays.pickup)
+  }
   const answered = new Set<string>()
   async function answerRequests () {
     for (const run of (await cli('page', 'show', '--slug', SLUG)).runs) {
@@ -444,6 +464,10 @@ export async function startMock (opts: MockOptions = {}) {
         if (o.handler !== 'agent' || answered.has(o.id)) continue
         answered.add(o.id)
         await sleep(fleet.delays.agent)
+        if (fleet.question) {
+          await cli('reply', run, o.id, '--ask', fleet.question)
+          while (fleet.question && !stopped) await sleep(100)
+        }
         const failed = fleet.faults.agentFail > 0
         if (failed) fleet.faults.agentFail--
         const text = o.kind === 'comment'
@@ -498,7 +522,7 @@ export async function startMock (opts: MockOptions = {}) {
   }
 
   // ---- The agent side handed to the runtime stand-in ----
-  // The page's message (the text of sendToClaude) only wakes the session; the session reads the requests in the DB, not the text
+  // The page's message (the text of sendToClaude) holds the steps; the session reads the requests in the DB, not the text
   const handler = {
     name: 'agent-fleet',
     async start (ctx: Json) {
@@ -514,8 +538,8 @@ export async function startMock (opts: MockOptions = {}) {
     },
     async handle (req: Json) {
       if (req.kind !== 'comment') return
-      if (!/^agent-fleet ops [A-Za-z0-9_-]+ --open \(dispatch-tasks skill: make sure the page's updater runs\)$/.test(req.text)) say('error', 'unexpected message: ' + req.text)
-      wakeSession('message from the page', fleet.delays.pickup)
+      if (!req.text.startsWith(`agent-fleet page ${SLUG}: `) || !req.text.includes(`agent-fleet page take --slug ${SLUG} --file `)) say('error', 'unexpected message: ' + req.text)
+      takeRequests()
     },
     busy: () => queued > 0 || called || !!ok,
     async stop () {

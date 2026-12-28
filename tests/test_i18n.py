@@ -141,7 +141,7 @@ def test_texts_that_instruct_an_agent_are_english_in_every_language(monkeypatch)
     monkeypatch.setenv('AGENT_FLEET_LANG', 'ja')
     english = i18n.packs()['en']['messages']
     assert i18n.t('cli.config.help') == i18n.packs()['ja']['messages']['cli.config.help'] != english['cli.config.help']
-    for key in ('cli.page.brief.rules', 'cli.prompt.resume.how', 'cli.changes.failed_tasks', 'cli.live.notice.start', 'cli.notify.quote_note', 'cli.page.stop.idle.report', 'cli.page.stop.restart'):
+    for key in ('cli.page.brief.rules', 'cli.prompt.resume.how', 'cli.changes.failed_tasks', 'cli.live.notice.start', 'cli.notify.quote_note', 'cli.page.stop.idle.report', 'cli.page.stop.restart', 'cli.page.take.agent'):
         assert i18n.agent_only(key) and i18n.t(key) == english[key].replace('{tool}', 'agent-fleet'), key
     assert not i18n.agent_only('cli.page.brief.help') and not i18n.agent_only('cli.page.stop.idle.reason')
     assert not [key for key in i18n.template('fr')['messages'] if i18n.agent_only(key)]            # not given to translate

@@ -154,6 +154,8 @@
   "msg.op.id_taken": "A request with the same ID already exists",
   "msg.op.malformed": "The request is malformed",
   "msg.op.waiting_agent": "Waiting for the agent to act",
+  "msg.op.session_permission": "The session is asking for permission to go on",
+  "msg.op.session_input": "The session is waiting for the user to answer",
   "msg.op.reading_usage": "Machines reading usage: {hosts}",
   "msg.op.no_target_worker": "There is no longer a worker to read",
   "msg.op.waiting_hosts": "Waiting for machines: {hosts}",

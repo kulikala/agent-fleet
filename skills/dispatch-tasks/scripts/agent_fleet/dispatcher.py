@@ -597,14 +597,31 @@ def after_change(run_id):
     return {'page': [live_module.poke(slug) for slug in live_module.pages_of(run_id)], 'tending': ensure_tend()} | ({'old_versions': found} if found else {})
 
 
-def reply(run_id, op_id, text, failed=False):
-    """Write the result of a request that the agent handles (request, comment)."""
+def _agent_request(run_id, op_id):
+    """The queue and the store of a run, for a request that the agent handles (request, comment)."""
     q = open_queue(run_id)
     store = ops_module.Store(q)
     op = next((o for o in store.accepted() if o['id'] == op_id), None)
     if op is None or op['handler'] != 'agent':
         raise ValueError(t('cli.dispatcher.reply.not_agent', op=op_id))
+    return q, store
+
+
+def ask(run_id, op_id, question):
+    """Show on the page that a request waits for the user's answer to this question. An empty question ends the wait."""
+    _, store = _agent_request(run_id, op_id)
+    if any(row['id'] == op_id and row['state'] != 'accepted' for row in store.rows()):
+        raise ValueError(t('cli.dispatcher.reply.closed', op=op_id))
+    question = question.strip()[:1000]
+    live_module.set_question(run_id, op_id, question)
+    return {'asking': question} | after_change(run_id)
+
+
+def reply(run_id, op_id, text, failed=False):
+    """Write the result of a request that the agent handles."""
+    q, store = _agent_request(run_id, op_id)
     closed = store.record(op_id, 'failed' if failed else 'applied', text)
+    live_module.set_question(run_id, op_id)
     q.save_seen()
     return {'closed': closed} | after_change(run_id)
 
@@ -777,7 +794,8 @@ def parser():
     pset.add_argument('--owner', help=t('cli.page.set.owner.help'))
     pset.add_argument('--add', action='append', default=[], metavar='RUN_ID', help=t('cli.page.set.add.help'))
     pset.add_argument('--remove', action='append', default=[], metavar='RUN_ID', help=t('cli.page.set.remove.help'))
-    page_command('brief', t('cli.page.brief.help'))
+    page_command('brief', t('cli.page.brief.help')).add_argument('--ok', default='', metavar='PLAN', help=t('cli.page.brief.ok.help'))
+    page_command('take', t('cli.page.take.help')).add_argument('--file', required=True, help=t('cli.page.take.file.help'))
     pnext = page_command('next', t('cli.page.next.help'))
     pnext.add_argument('--start', action='store_true', help=t('cli.page.next.start.help'))
     pnext.add_argument('--ok', default='', metavar='PLAN', help=t('cli.page.next.ok.help'))
@@ -805,7 +823,9 @@ def parser():
     answer = sub.add_parser('reply', help=t('cli.reply.help'))
     answer.add_argument('run_id')
     answer.add_argument('id')
-    answer.add_argument('--result', required=True, help=t('cli.reply.result.help'))
+    outcome = answer.add_mutually_exclusive_group(required=True)
+    outcome.add_argument('--result', help=t('cli.reply.result.help'))
+    outcome.add_argument('--ask', metavar=t('cli.reply.ask.metavar'), help=t('cli.reply.ask.help'))
     answer.add_argument('--failed', action='store_true', help=t('cli.reply.failed.help'))
     listing = sub.add_parser('ops', help=t('cli.ops.help'))
     listing.add_argument('run_id')
@@ -950,7 +970,7 @@ def main(argv=None):
         elif cmd == 'page':
             from . import page as page_module   # page imports dispatcher, so it is imported here
             value = page_module.command(args)
-            if args.page_command in {'next', 'plan', 'versions'}:   # output the updater reads is one short line
+            if args.page_command in {'next', 'plan', 'take', 'versions'}:   # output the updater reads is one short line
                 print(json.dumps(value, ensure_ascii=False, separators=(',', ':'), default=str))
                 return 0
             if args.page_command == 'brief':
@@ -968,7 +988,7 @@ def main(argv=None):
         elif cmd == 'op':
             value = operate(args.run_id, args.kind, args.items, text=args.text, by=args.by, failed=args.failed)
         elif cmd == 'reply':
-            value = reply(args.run_id, args.id, args.result, failed=args.failed)
+            value = reply(args.run_id, args.id, args.result, failed=args.failed) if args.ask is None else ask(args.run_id, args.id, args.ask)
         elif cmd == 'wait':
             value = wait(args.run_id, timeout=args.timeout, ignore=args.ignore)
         else:

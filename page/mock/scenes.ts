@@ -439,7 +439,7 @@ async function restore () {
   const c = mock.config
   Object.assign(c.delays, PACE.delays)
   for (const k of ['reject', 'fail', 'agentFail', 'opsConflict', 'statusConflict'] as const) c.faults[k] = 0
-  Object.assign(c, { wake: 'available', status: true, tend: true, updater: true, waits: {}, db: true, statusSkew: 0, pauseAt: [], viewer: { id: mock.owner, isOwner: true, canEdit: true, level: 'interact', can: { 'data.write': true } } })
+  Object.assign(c, { wake: 'available', status: true, tend: true, updater: true, waits: {}, db: true, question: '', statusSkew: 0, pauseAt: [], viewer: { id: mock.owner, isOwner: true, canEdit: true, level: 'interact', can: { 'data.write': true } } })
   mock.core.config.artifact = true
   await fetch(mock.url + '__mock/resume', { method: 'POST' })
   await page.unrouteAll({ behavior: 'ignoreErrors' })
@@ -1012,6 +1012,23 @@ scene('send-failures', 'timeout: show the text to paste when no receipt comes an
   if (!highLow.test(v)) r.problems.push('the display after applying does not match: ' + v)
   mock.config.waits = {}
   await reload()
+  r.problems.push(...await settled())
+})
+
+scene('requests', 'a question of the session: the page shows that it waits for the owner', {}, async r => {
+  const question = 'Add 3 tasks for the new files?'
+  mock.config.question = question
+  await go('tasks'); await taskRow('ok-04').locator('td').nth(1).click(); await opened()
+  await page.locator('#cmt-in').fill('Please check the new files')
+  await page.locator('.cmtbox button.primary').click()
+  const bar = page.locator('.askbar')
+  if (!await until(async () => await bar.count() && (await bar.innerText()).includes(question), 30000, 100)) r.problems.push('the question does not appear')
+  await shot('asking-bar')
+  await bar.locator('button').click()
+  if (!T(await page.locator('aside .side-body').first().innerText()).includes(U('ui.op_state.asking.label'))) r.problems.push('the request does not show the state')
+  await shot('asking-panel')
+  mock.config.question = ''
+  if (!await until(async () => !await bar.count(), 30000, 100)) r.problems.push('the bar stays after the answer')
   r.problems.push(...await settled())
 })
 

@@ -12,8 +12,8 @@ from .i18n import t
 DEFAULTS = {
     'GAP': 20,          # lower bound between writes of events of one run (seconds)
     'LOOSE_GAP': 300,   # interval for writing changes of the values that come along, for a run with activity (seconds)
-    'POLL': 60,         # interval for reading requests from the DB while there is activity and a person acted within WARM (seconds)
-    'POLL_SLOW': 300,   # the same when no person has acted for a while or there is no activity. While the main session is busy with other work, calls from the page do not become page poke
+    'POLL': 60,         # interval for reading requests from the DB while there is activity or the main session is engaged, and a person acted within WARM (seconds)
+    'POLL_SLOW': 300,   # the same otherwise
     'POLL_LAST': 120,   # if this many seconds have passed since requests were last read, read them once more before ending
     'QUIET': 300,       # end when there is no activity and this many seconds have passed since the last event
     'WARM': 600,        # after a person acts, do not end for this many seconds, for the next action
@@ -35,6 +35,7 @@ def seconds(name, default=None):
 class Facts:
     now: float
     active: bool = False          # a running task, or an open request accepted recently
+    engaged: bool = False         # the main session is busy or waits for the user, so it cannot pass on the page's calls
     events: tuple = ()            # events to write now (reasons)
     loose: tuple = ()             # values that come along, due for a run with activity (reasons)
     poked: bool = False           # page poke was called after the previous round
@@ -49,8 +50,9 @@ def warm(now, human_at):
     return now - human_at < seconds('WARM')
 
 
-def poll_every(now, human_at, active):
-    return seconds('POLL') if active and warm(now, human_at) else seconds('POLL_SLOW')
+def poll_every(now, human_at, near):
+    """near: requests have to be read often, because there is activity or nobody else would pass them on."""
+    return seconds('POLL') if near and warm(now, human_at) else seconds('POLL_SLOW')
 
 
 def decide(f):
@@ -58,7 +60,7 @@ def decide(f):
     why = [*f.events, *f.loose]
     if f.poked:
         why.append(t('cli.pace.poked'))
-    if not f.polled_at or f.now - f.polled_at >= poll_every(f.now, f.human_at, f.active):
+    if not f.polled_at or f.now - f.polled_at >= poll_every(f.now, f.human_at, f.active or f.engaged):
         why.append(t('cli.pace.requests'))
     if why:
         return WRITE, why

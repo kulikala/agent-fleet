@@ -154,6 +154,8 @@
   "msg.op.id_taken": "同じ ID の依頼がすでにあります",
   "msg.op.malformed": "依頼の形式が正しくありません",
   "msg.op.waiting_agent": "エージェントの対応を待っています",
+  "msg.op.session_permission": "セッションが、操作の許可を求めています",
+  "msg.op.session_input": "セッションが、ユーザーの返答を待っています",
   "msg.op.reading_usage": "使用率を読み込んでいる PC：{hosts}",
   "msg.op.no_target_worker": "対象のワーカーがなくなりました",
   "msg.op.waiting_hosts": "確認を待っている PC：{hosts}",

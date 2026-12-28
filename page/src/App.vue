@@ -18,7 +18,7 @@ import OverviewTab from './tabs/OverviewTab.vue'
 import SettingsTab from './tabs/SettingsTab.vue'
 import TasksTab from './tabs/TasksTab.vue'
 
-const { confirmDiscard, cur, d, drafts, go, locked, onKey, openFresh, openOps, pick, sendAll, setOptions, sets, stack, stickyHeads, switchTab, tabs, shownTab: tab, toast, top } = useFleet()
+const { askingOps, confirmDiscard, cur, d, drafts, go, locked, onKey, openFresh, openOps, pick, sendAll, setOptions, sets, stack, stickyHeads, switchTab, tabs, shownTab: tab, toast, top } = useFleet()
 const extra = computed(() => extraTabs(d.value).find(b => b.id === tab.value))
 // A tab row too wide for the screen scrolls: keep the selected tab in view
 watch(() => [tab.value, tabs.value.length, !!d.value], () => nextTick(() => document.getElementById('tab-' + tab.value)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })), { immediate: true })
@@ -76,6 +76,12 @@ onBeforeUnmount(() => {
         <ExtraTab v-else-if="extra" :key="extra.id" :tab="extra" />
       </main>
       <SidePanel v-if="top" />
+    </div>
+    <!-- The session cannot go on with a request until the owner answers it -->
+    <div v-if="askingOps.length" class="askbar" role="region" :aria-label="t('ui.app.asking', { count: askingOps.length })">
+      <span class="font-bold tabular-nums" role="status">{{ t('ui.app.asking', { count: askingOps.length }) }}</span>
+      <span class="ask-q">{{ tr(askingOps[0].asking) }}</span>
+      <button type="button" class="lnk" @click="openFresh({ kind: 'op', key: askingOps[0].id })">{{ t('ui.app.asking_show') }}</button>
     </div>
     <!-- Changes held until they are sent together -->
     <div v-if="drafts.length" class="drafts" role="region" :aria-label="t('ui.app.drafts', { count: drafts.length })">

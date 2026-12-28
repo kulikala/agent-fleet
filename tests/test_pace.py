@@ -31,6 +31,7 @@ def facts(**more):
     ({'active': True, 'polled_at': NOW - 59, 'human_at': NOW - 100}, 'wait', []),    # every minute after an action
     ({'active': True, 'polled_at': NOW - 60, 'human_at': NOW - 100}, 'write', ['check for requests']),
     ({'polled_at': NOW - 299, 'human_at': NOW - 100}, 'wait', []),                   # with no activity, every 5 minutes even after an action
+    ({'engaged': True, 'polled_at': NOW - 60, 'human_at': NOW - 100}, 'write', ['check for requests']),   # the main session cannot pass on the page's calls
     ({'polled_at': NOW - 300, 'human_at': NOW - 100}, 'write', ['check for requests']),
     ({'polled_at': NOW - 119}, 'end', []),                                          # requests are read once more before ending
     ({'polled_at': NOW - 120}, 'write', ['check for requests before ending']),

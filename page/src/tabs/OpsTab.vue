@@ -16,7 +16,7 @@ const { closed, doneOps, openOps, opDetail, opTarget, ops, paste, resendAll, toC
 // The rows that set the column widths. Text lengths are remembered per row, so they are measured again when the language changes
 const pick = computed(() => {
   lang.value
-  return widestBy(o => [fmt(o.at), tr(opTarget(o).label), opKind(o.kind), tr(opDetail(o)), opState(o.st).label, tr(o.error || o.result)])
+  return widestBy(o => [fmt(o.at), tr(opTarget(o).label), opKind(o.kind), tr(opDetail(o)), opState(o.st).label, tr(o.error || (o.st === 'asking' ? o.asking : o.result))])
 })
 // Why the requests were not sent and what to do, as one message per situation
 const why = computed(() => {

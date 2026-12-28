@@ -44,12 +44,13 @@ MAX_DELETES = 25
 AIM_SECONDS = 600       # a status still not fully sent after this many seconds is rebuilt from the current one (uploaded parts are reused)
 REPLY_BYTES = 12_000    # rough size of the replies in one db_write; the updater copies them out, so keep it small and leave the rest for the next round
 MAX_STATUS_BYTES = 240_000   # cap on the size of status/<viewer id> (one DB document holds up to 256 KiB)
-STATE_KEYS = {'state', 'result', 'closed_at', 'waiting', 'why', 'asset', 'size', 'mtime'}   # the fields of a reply that change as the request progresses
+STATE_KEYS = {'state', 'result', 'closed_at', 'waiting', 'why', 'asset', 'size', 'mtime', 'asking'}   # the fields of a reply that change as the request progresses
 PASTED_DAYS = 7         # days to keep replies to pasted requests
 OPEN_KEEP = 30          # opened files kept per viewer; assets are deleted from the oldest
 OPEN_DAYS = 7           # days to keep the content of an opened file
 CLOSED_KEEP = 10        # finished requests kept per viewer
 RUNNING_SECONDS = 180   # the updater counts as running while its last beat is newer than this
+SESSION_SECONDS = 15    # how often the state of the main session is read while something waits for it
 OPEN_OP_SECONDS = 3600  # a request still open this long after it was accepted no longer keeps the updater running
 SLUG = re.compile(r'[A-Za-z0-9_-]{1,100}')
 DB_ID = re.compile(r'[A-Za-z0-9_.~:@+-]{1,200}')
@@ -369,6 +370,7 @@ def viewer_docs(slug, memory, rows):
     Requests added without going through the page are treated as the owner's."""
     entries = {}
     for run_id, items in rows.items():
+        asked = questions(run_id)
         for row in items:
             page = row.get('page')
             viewer = row.get('by') if page == slug else '' if page else memory['owner']
@@ -376,7 +378,8 @@ def viewer_docs(slug, memory, rows):
                 continue
             # every field is written even when empty (merge keeps the previous value of a field that is not written)
             entries.setdefault(viewer, {})[row['id']] = {'run': run_id} | {
-                k: row.get(k) for k in ('kind', 'target', 'args', 'text', 'at', 'state', 'result', 'taken_at', 'closed_at', 'host', 'waiting')}
+                k: row.get(k) for k in ('kind', 'target', 'args', 'text', 'at', 'state', 'result', 'taken_at', 'closed_at', 'host', 'waiting')} | {
+                'asking': _asking(row, asked, viewer == memory['owner'])}
     for viewer, items in memory['rejected'].items():
         for op_id, entry in items.items():
             entries.setdefault(viewer, {}).setdefault(op_id, entry)
@@ -386,6 +389,59 @@ def viewer_docs(slug, memory, rows):
             asset = (memory['files'].get(opened['no']) or {}).get('asset', '')
             picked.setdefault(opened['viewer'], {})[op_id] = {k: opened[k] for k in ('run', 'target', 'at', 'taken_at', 'closed_at', 'state', 'result', 'why', 'size', 'mtime')} | {k: opened.get(k, '') for k in ('format', 'via')} | {'kind': FILE_OPEN, 'asset': asset}
     return {viewer: _fit(items) for viewer, items in picked.items()}
+
+
+# ---- waiting for the user's answer ----
+
+def _questions_file(run_id):
+    return _folder() / f'asking-{run_id}.json'
+
+
+def questions(run_id):
+    """What the main session asked the user before it goes on with a request (request id -> question). Kept on this machine, where the session and the page's updater are."""
+    try:
+        found = read_json(_questions_file(run_id))
+    except (OSError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+def set_question(run_id, op_id, text=''):
+    """Record the question about a request, or remove it (empty text)."""
+    _folder().mkdir(parents=True, exist_ok=True)
+    with locked(_folder() / 'asking.lock'):
+        found = {k: v for k, v in questions(run_id).items() if k != op_id} | ({op_id: text} if text else {})
+        if found:
+            write_json(_questions_file(run_id), found)
+        else:
+            _questions_file(run_id).unlink(missing_ok=True)
+
+
+def _asking(row, asked, owner):
+    """Why an open request that the agent handles waits for the user, or ''. Only the owner is told, who is the one to answer."""
+    if not owner or row.get('state') not in OPEN_STATES or row.get('handler') != 'agent':
+        return ''
+    if text := asked.get(row['id']):
+        return text
+    return {'permission': msg('msg.op.session_permission'), 'input': msg('msg.op.session_input')}.get(session_state(), '')
+
+
+_session = {'at': 0.0, 'key': None, 'state': ''}
+
+
+def session_state():
+    """What the main session does, as `claude agents --json` tells: idle, busy, permission (waits for the user to allow something),
+    input (waits for another answer), or '' when unknown. Read again after SESSION_SECONDS."""
+    target = '' if config.notify_command() else notify_target()
+    if not target:
+        return ''
+    if _session['key'] != target or time.monotonic() - _session['at'] >= SESSION_SECONDS:
+        found = next((a for a in notifier.sessions() if a['sessionId'] == target), {})
+        state = found.get('status')
+        if state == 'waiting':
+            state = 'permission' if found.get('waitingFor') in ('permission prompt', 'sandbox request') else 'input'
+        _session.update(at=time.monotonic(), key=target, state=state if state in ('idle', 'busy', 'permission', 'input') else '')
+    return _session['state']
 
 
 # ---- files opened on the page ----

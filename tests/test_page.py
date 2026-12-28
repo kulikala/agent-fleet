@@ -553,7 +553,7 @@ def test_replies_are_written_item_by_item(two, tmp_path, monkeypatch):
     dispatcher.tend()
     use(monkeypatch, tmp_path, 'pc-a')
     [op] = [o for o in db.round(PAGE)['ops'] if o['path'].startswith('status/')]
-    assert set(op['data']['op-new-0000001']) == {'state', 'result', 'closed_at', 'waiting'} and db.data(f'status/{OWNER}')['op-new-0000001']['state'] == 'applied'
+    assert set(op['data']['op-new-0000001']) == {'state', 'result', 'closed_at', 'waiting', 'asking'} and db.data(f'status/{OWNER}')['op-new-0000001']['state'] == 'applied'
     out = db.round(PAGE, row(OWNER, op_new_0000001=item(run_id, 'fleet.start')))
     [op] = [o for o in out['ops'] if o['path'].startswith('status/')]
     assert op['data'] == dict.fromkeys(op['data'], {'__delete__': True}) and len(op['data']) == 3
@@ -724,3 +724,51 @@ def test_tend_runs_right_after_the_requests_are_taken(two):
     rows = {r['id']: r for r in ops.Store(dispatcher.open_queue(run_id)).rows()}
     assert rows['op-start-00001']['state'] == 'applied' and rows['op-start-00002']['waiting'] == ['pc-b']
     assert wait_for(lambda: all(t['state'] == 'done' for t in dispatcher.open_queue(run_id).states()))
+
+
+# ---- requests taken in by the main session, and waiting for the user ----
+
+def saved(requests):
+    """What db_list writes to a file: one document per line."""
+    return ''.join(json.dumps({'notice': 'data', 'id': viewer, 'data': data, 'version': 1}, ensure_ascii=False) + '\n' for viewer, data in requests.items())
+
+
+def test_the_session_takes_in_requests_at_once_and_writes_the_replies_when_no_updater_runs(two):
+    run_id, _ = two
+    requests = row(OWNER, op_set_0000001=item(run_id, 'worker.set', 'w-a', args={'concurrency': 3}), op_text_000001=item(run_id, 'request', text='it\'s "q"\u2028\nnext')) | {GUEST: {'op-gone-00001': None}}
+    out = page.take(PAGE, saved(requests))
+    assert {a['id'] for a in out['accepted']} == {'op-set-0000001', 'op-text-000001'}
+    assert out['updater_running'] is False and [a['id'] for a in out['agent']] == ['op-text-000001'] and not live.requests_waiting()   # no notice of what the session was just told
+    db = Artifact()
+    assert not db.write(out['ops']) and db.data(f'status/{OWNER}')['op-set-0000001']['state'] == 'applied'
+    plan = re.search(r'--ok ([0-9a-f]{8})', ' '.join(out['next']))[1]
+    page.brief(PAGE, ok=plan)
+    db.apply(PAGE)                                                       # the updater goes on from the versions written
+    again = page.take(PAGE, saved(requests))                             # now an updater runs: it writes the replies
+    assert again['updater_running'] is True and again['accepted'] == [] and 'ops' not in again and 'agent' not in again
+    with pytest.raises(ValueError, match=re.escape(t('cli.page.take.form'))):
+        page.take(PAGE, json.dumps(requests))
+
+
+def test_a_request_shows_that_it_waits_for_the_answer_of_the_owner(two, tmp_path, monkeypatch):
+    run_id, _ = two
+    page.take_in(PAGE, requests=row(OWNER, op_ask_0000001=item(run_id, 'request', text='x'), op_start_00001=item(run_id, 'worker.set', 'w-a', args={'concurrency': 2}))
+                 | row(GUEST, op_guest_00001=item(run_id, 'comment', text='y')))
+    shown = lambda: {k: v['asking'] for doc in live.viewer_docs(PAGE, live.load_memory(PAGE), {run_id: ops.Store(dispatcher.open_queue(run_id)).rows()}).values() for k, v in doc.items()}
+    assert set(shown().values()) == {''}
+    dispatcher.ask(run_id, 'op-ask-0000001', 'Go on?')
+    assert shown() == {'op-ask-0000001': 'Go on?', 'op-start-00001': '', 'op-guest-00001': ''}
+    dispatcher.ask(run_id, 'op-ask-0000001', '')
+    # without a question recorded, the state of the session itself tells
+    agents = tmp_path / 'agents.json'
+    agents.write_text(json.dumps([{'sessionId': 'sid-1', 'pid': 1, 'name': 'n', 'status': 'waiting', 'waitingFor': 'permission prompt'}]))
+    monkeypatch.setenv('AGENT_FLEET_AGENTS_JSON', str(agents))
+    monkeypatch.setattr(live, 'notify_target', lambda: 'sid-1')
+    monkeypatch.setitem(live._session, 'key', None)
+    assert shown() == {'op-ask-0000001': msg('msg.op.session_permission'), 'op-start-00001': '', 'op-guest-00001': ''}
+    dispatcher.ask(run_id, 'op-ask-0000001', 'Go on?')
+    dispatcher.reply(run_id, 'op-ask-0000001', 'done')
+    assert shown()['op-ask-0000001'] == '' and live.questions(run_id) == {}
+    for op_id, text in (('op-ask-0000001', 'cli.dispatcher.reply.closed'), ('op-start-00001', 'cli.dispatcher.reply.not_agent')):
+        with pytest.raises(ValueError, match=re.escape(t(text, op=op_id))):
+            dispatcher.ask(run_id, op_id, 'q')

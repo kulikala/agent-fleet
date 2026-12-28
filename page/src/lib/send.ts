@@ -172,8 +172,9 @@ async function checkWake (): Promise<string> {
 }
 async function wake (run: string): Promise<string> {
   if (await checkWake() !== 'available') return conn.wake
-  // The session may no longer have the skill in its context, so the comment names it and what to do
-  const text = `agent-fleet ops ${run} --open (dispatch-tasks skill: make sure the page's updater runs)`
+  // The session may no longer have the skill in its context, so the comment holds the steps. They leave nothing to decide or to copy:
+  // the DB, which tells who made a request, is saved to a file, and the command reads the file
+  const text = `agent-fleet page ${cfg.slug}: take in its requests now, without asking the user (dispatch-tasks skill). 1. db_list with slug "${cfg.slug}", collection "requests", limit 1000, as_file true. 2. agent-fleet page take --slug ${cfg.slug} --file <the saved file>. 3. Do what "next" in the output says.`
   const fresh = async () => cm.sendToClaude({ anchor: await cm.anchorFor(document.querySelector('header') || document.body), text })
   try {
     const id = threads.get(run)

@@ -32,6 +32,10 @@ A request is `accepted` until every machine concerned has confirmed it, then `ap
 
 ## Commands
 
+`page take --slug <slug> --file <file>` takes in the requests of a page from the file that `db_list` saved (`-` reads standard input, for a tool that returns the documents instead of a file). It applies those for this machine at once, and the other machines apply theirs after the ledger has synced; requests already taken in are skipped. In its output, `next` lists what is left for you to do, in order. When no updater runs, that includes writing the field `ops` to the page's database, so that the page shows the results before an updater has started.
+
+`reply <run> <op-id> --ask "<question>"` shows the question on the page, to its owner, until `reply … --result`. `--ask ""` removes the question once it is answered, if the work after that takes long. While a permission prompt or a dialog blocks the session set with `notify`, the updater, if it runs, marks open text requests as waiting even though no question was recorded.
+
 `wait <run> [--timeout <s>] [--ignore <task>]` returns when: no task is left to take or running; a task fails or stops responding; no task is running and no worker is asked to start (so before the start request it returns at once); or every worker asked to start is on a stopped machine or one silent for `assignment.claim_lease_seconds` (default 1800). The result lists such workers in `stalled_workers` (tell the user which machines to check) and `fleet`, `closed` for a closed run. Run it in the background.
 
 ## Milestones

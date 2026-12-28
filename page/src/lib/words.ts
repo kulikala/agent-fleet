@@ -58,6 +58,7 @@ export const OP_STATES = words('ui.op_state.', ['label', 'desc'], [
   { key: 'unsent', ic: 'Upload', tone: 't-paused' },
   { key: 'requested', ic: 'Send', tone: 't-pending' },
   { key: 'accepted', ic: 'Hourglass', tone: 't-blocked' },
+  { key: 'asking', ic: 'MessageSquare', tone: 't-paused' },
   { key: 'applied', ic: 'CircleCheck', tone: 't-done' },
   { key: 'rejected', ic: 'Ban', tone: 't-skipped' },
   { key: 'failed', ic: 'OctagonX', tone: 't-failed' }
