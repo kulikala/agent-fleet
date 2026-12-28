@@ -47,7 +47,8 @@ for (const f of files) {
 }
 for (const [src, re] of patterns) for (const code of ['en', 'ja']) if (!Object.keys(packs[code]).some(k => re.test(k))) problems.push(`computed key ${src} matches nothing in lang/${code}/ui.json`)
 
-const holes = (s: string) => [...s.matchAll(/\{([A-Za-z0-9_]+)\}/g)].map(m => m[1]).sort().join(',')
+// {app} (the tool's name) needs no argument, so a language uses it where its wording does
+const holes = (s: string) => [...s.matchAll(/\{([A-Za-z0-9_]+)\}/g)].map(m => m[1]).filter(n => n !== 'app').sort().join(',')
 for (const [a, b] of [['en', 'ja'], ['ja', 'en']]) for (const k of Object.keys(packs[a])) if (!(k in packs[b])) problems.push(`${k} is in lang/${a}/ui.json but not in lang/${b}/ui.json`)
 for (const k of Object.keys(packs.en)) {
   if (!k.startsWith('ui.')) problems.push(`${k}: UI keys start with "ui."`)

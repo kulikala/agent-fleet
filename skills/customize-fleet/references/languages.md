@@ -29,7 +29,7 @@ A user pack is `<config folder>/lang/<code>.json`, a JSON object with:
 | `meta.name` | The language's own name |
 | `messages` | Message key to text |
 
-Placeholders are `{name}`. A key `<key>.one` is used instead of `<key>` when the argument `count` is 1; add it only where the language needs a singular form. A pack for a shipped code (`en`, `ja`) may contain only the texts it changes; a pack for any other language needs every key, where keys already registered for that language count.
+Placeholders are `{name}`. `{app}` stands for the tool's name, which is the text of `ui.app.name`. A key `<key>.one` is used instead of `<key>` when the argument `count` is 1; add it only where the language needs a singular form. A pack for a shipped code (`en`, `ja`) may contain only the texts it changes; a pack for any other language needs every key, where keys already registered for that language count.
 
 ## Add a language
 
@@ -50,6 +50,7 @@ An update of the tool adds message keys. `lang list` shows the registered langua
 - A plugin's own keys start with `x.<plugin name>.`, the name being the one in `plugin.yaml` or, without it, of the registration. Define each in `en`, which the other languages fall back to.
 - A pack for a language that is neither shipped nor registered must also hold every text of the tool.
 - A pack may replace the texts of `en` and `ja`, page texts included, except those that instruct an agent.
+- A pack that replaces `ui.app.name` changes the tool's name on the pages this machine builds and in its command output, for every run. `en` and `ja` each ship with the name, so replace it in both; other languages without it take the one of `en`. The command itself stays `agent-fleet`.
 
 Check: `agent-fleet lang check --plugin <folder>` reports no errors.
 

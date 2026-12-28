@@ -74,8 +74,8 @@ def test_calls_give_the_placeholders_of_the_text():
     en = pack('en')
     wrong = {}
     for key, given, place in calls():
-        want = set(i18n.PLACEHOLDER.findall(en.get(key, '')))
-        if want != given:
+        want = set(i18n.PLACEHOLDER.findall(en.get(key, ''))) - set(i18n.OWN)
+        if want != given - set(i18n.OWN):
             wrong[place] = (key, sorted(want), sorted(given))
     assert not wrong
 

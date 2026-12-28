@@ -71,7 +71,7 @@ def check_format(base, value=None):
         except (ValueError, AttributeError):
             raise FormatError(t('cli.ledger.format_syncing', path=places.display(path))) from None
     if value != FORMAT:
-        raise FormatError(t('cli.ledger.format_newer', path=places.display(base), format=repr(value), tool=names.TOOL, version=names.VERSION,
+        raise FormatError(t('cli.ledger.format_newer', path=places.display(base), format=repr(value), version=names.VERSION,
                             known=FORMAT))
     return True
 

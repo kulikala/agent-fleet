@@ -7,6 +7,7 @@
 // - Resolution order for a key: override for the viewer's language -> embedded pack of that language (ui.* only) ->
 //   the viewer's language from the status -> `en` from the status -> embedded `en` -> the key itself.
 // - `<key>.one` is used when the argument `count` equals 1.
+// - `{app}` in any text is the text of `ui.app.name`, without an argument.
 // `t()` reads reactive state, so call it while rendering or inside a computed value; never keep its result in
 // module-level constants or long-lived state. Long-lived state keeps message objects (`msg()`) and renders them with `tr()`.
 import { computed, ref, shallowRef, watchEffect } from 'vue'
@@ -110,7 +111,9 @@ export function pieces (key: string, args?: Record<string, any>): { text?: strin
   let at = 0
   for (const m of s.matchAll(/\{([A-Za-z0-9_]+)\}/g)) {
     if (m.index! > at) out.push({ text: s.slice(at, m.index) })
-    out.push({ name: m[1] })
+    // {app}: what texts call the tool. A pack that replaces `ui.app.name` renames it everywhere
+    if (m[1] === 'app' && !(args && 'app' in args)) out.push({ text: find('ui.app.name', false) ?? 'agent-fleet' })
+    else out.push({ name: m[1] })
     at = m.index! + m[0].length
   }
   if (at < s.length) out.push({ text: s.slice(at) })

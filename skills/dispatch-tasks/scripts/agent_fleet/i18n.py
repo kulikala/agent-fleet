@@ -24,10 +24,12 @@ from . import config, names
 
 SHIPPED = Path(__file__).parent / 'lang'
 NAME_KEY = 'lang.name'          # the display name of a shipped pack
+APP_KEY = 'ui.app.name'         # what texts call the tool, for {app}; a plugin's or a user's pack replaces it
 PLUGIN_PREFIX = 'x.'            # the texts of plugins
 PAGE_PREFIXES = ('ui.', 'msg.', PLUGIN_PREFIX)  # what the page needs from a pack
 EMBEDDED = ('en', 'ja')         # the page embeds the `ui.` texts of these and needs to be told which are replaced
 PLACEHOLDER = re.compile(r'\{([A-Za-z_][A-Za-z0-9_]*)\}')
+OWN = ('app', 'tool')           # placeholders every text can use without an argument: the tool's name, and its command
 _cache = {}
 _finding = False                # looking for plugin folders, which may itself ask for a text
 # cli.changes.*: the lines of what changed, which appear only in the notice to a session
@@ -157,7 +159,8 @@ def render(value, lang=None):
         template = _lookup(value['t'], args, lang)
         if template is None:
             return value['t']
-        return PLACEHOLDER.sub(lambda m: render(args[m[1]], lang) if m[1] in args else m[0], template)
+        own = {'app': lambda: _lookup(APP_KEY, {}, lang) or names.TOOL, 'tool': lambda: names.TOOL}
+        return PLACEHOLDER.sub(lambda m: render(args[m[1]], lang) if m[1] in args else own[m[1]]() if m[1] in own else m[0], template)
     return '' if value is None else str(value)
 
 
@@ -323,7 +326,7 @@ def _check(data, plugin_keys=None, prefix=None, complete=False):
         if base:   # the singular form may leave out placeholders such as {count}
             want |= set(PLACEHOLDER.findall(reference.get(base) or ''))
         have = set(PLACEHOLDER.findall(messages[key]))
-        if have - want or (not base and want - have):
+        if have - want - set(OWN) or (not base and want - have - {'app'}):   # a translation may write the name out
             add(errors, 'placeholder', key, t('cli.lang.check.placeholder', want=', '.join(sorted(want)) or '-', have=', '.join(sorted(have)) or '-'))
     return {'code': code, 'name': name, 'keys': len(messages), 'errors': errors, 'warnings': warnings}
 

@@ -8,7 +8,7 @@ The text `fdz1:` followed by standard base64 of zlib-compressed UTF-8 JSON (`pac
 
 ## Messages
 
-Text from the tool is either a plain string (written by a person or an engine; shown as is) or a message object `{"t": "<key>", "a": {<name>: <value>}}`. Values in `a` may be message objects. Tool messages use `msg.*` keys, page labels `ui.*` keys, texts of plugins `x.<plugin name>.*` keys; placeholders are `{name}`, and `<key>.one` applies when the argument `count` is 1. The page looks a key up in `i18n.overrides` of the viewer's language, then (for `ui.*`) the embedded pack of that language, then the status's pack of that language, then the status's `en` pack, then the embedded English, and finally shows the key.
+Text from the tool is either a plain string (written by a person or an engine; shown as is) or a message object `{"t": "<key>", "a": {<name>: <value>}}`. Values in `a` may be message objects. Tool messages use `msg.*` keys, page labels `ui.*` keys, texts of plugins `x.<plugin name>.*` keys; placeholders are `{name}`, `{app}` needs no argument and is the text of `ui.app.name` (what texts call the tool), and `<key>.one` applies when the argument `count` is 1. The page looks a key up in `i18n.overrides` of the viewer's language, then (for `ui.*`) the embedded pack of that language, then the status's pack of that language, then the status's `en` pack, then the embedded English, and finally shows the key.
 
 ## Where the page reads from
 

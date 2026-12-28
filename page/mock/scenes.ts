@@ -78,7 +78,7 @@ function U (key: string, args: Record<string, string | number> = {}): string {
   const pack = enPack ||= shippedPack('en')
   const text = (args.count === 1 ? pack[key + '.one'] : undefined) ?? pack[key]
   if (text === undefined) throw new Error('no such UI text: ' + key)
-  return text.replace(/\{([A-Za-z0-9_]+)\}/g, (m, n) => (n in args ? String(args[n]) : m))
+  return text.replace(/\{([A-Za-z0-9_]+)\}/g, (m, n) => (n in args ? String(args[n]) : n === 'app' ? pack['ui.app.name'] : m))
 }
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // The text of a key as a pattern. A placeholder named in args takes that pattern, any other matches anything
@@ -2669,9 +2669,20 @@ scene('tabs', 'opener: a .docx in the output folder shows its converted Markdown
 scene('tabs', "override: a label a plugin's language pack replaces is shown, and goes back when the pack is gone", {}, async r => {
   const label = async () => T(await page.locator('#tab-job .tl').innerText())
   try {
-    await plugin({ 'lang/en.json': JSON.stringify({ meta: { code: 'en', name: 'English' }, messages: { 'ui.tab.job.label': 'Work order' } }) }, d => d.i18n.overrides?.en?.['ui.tab.job.label'])
+    await plugin({ 'lang/en.json': JSON.stringify({ meta: { code: 'en', name: 'English' }, messages: { 'ui.tab.job.label': 'Work order', 'ui.app.name': 'Paper Mill' } }) }, d => d.i18n.overrides?.en?.['ui.tab.job.label'])
     if (!await until(async () => await label() === 'Work order')) r.problems.push('the replaced label is not shown: ' + await label())
+    // the tool's own name, inside other texts
+    overlay({ base: b => ({ ...b, old_machines: [{ host: 'pc-lead', version: '0.3.1' }] }) })
+    await published(d => d.old_machines.length === 1, 'an older machine in the status')
+    await go('overview')
+    await page.locator('.rowbtn', { hasText: U('ui.fleet.alert.version_machines.title', { n: 1 }) }).first().click(); await opened()
+    const told = T(await page.locator('aside .side-body').innerText())
+    if (!told.includes('Update Paper Mill') || told.includes('agent-fleet')) r.problems.push('the text does not use the name the pack gives the tool: ' + told.slice(0, 200))
+    await page.keyboard.press('Escape')
   } finally {
+    overlay({ base: undefined })
+    await published(d => !d.old_machines?.length, 'the status without the older machine')
+    await sleep(2000)   // the page takes a status only with a later revision, which counts in seconds
     await unplug(d => !d.i18n.overrides)
   }
   if (!await until(async () => await label() === U('ui.tab.job.label'))) r.problems.push('the label does not go back: ' + await label())

@@ -142,7 +142,7 @@ def test_texts_that_instruct_an_agent_are_english_in_every_language(monkeypatch)
     english = i18n.packs()['en']['messages']
     assert i18n.t('cli.config.help') == i18n.packs()['ja']['messages']['cli.config.help'] != english['cli.config.help']
     for key in ('cli.page.brief.rules', 'cli.prompt.resume.how', 'cli.changes.failed_tasks', 'cli.live.notice.start', 'cli.notify.quote_note', 'cli.page.stop.idle.report', 'cli.page.stop.restart'):
-        assert i18n.agent_only(key) and i18n.t(key) == english[key], key
+        assert i18n.agent_only(key) and i18n.t(key) == english[key].replace('{tool}', 'agent-fleet'), key
     assert not i18n.agent_only('cli.page.brief.help') and not i18n.agent_only('cli.page.stop.idle.reason')
     assert not [key for key in i18n.template('fr')['messages'] if i18n.agent_only(key)]            # not given to translate
     from agent_fleet import page
@@ -258,3 +258,29 @@ def test_an_unusable_manifest_is_said_without_looping(tmp_path, monkeypatch, cap
     folder = plugin_folder(tmp_path, monkeypatch, en={'x.acme.tab': 'Quality'})
     (folder / 'plugin.yaml').write_text('requires: nonsense\n')
     assert 'x.acme.tab' not in i18n.packs()['en']['messages']
+
+
+def test_a_pack_gives_the_tool_another_name_everywhere(monkeypatch):
+    refused = i18n.msg('msg.op.worker_version', name='w', needed='1.0.0', host='pc')
+    assert 'agent-fleet' in i18n.render(refused, 'en') and 'agent-fleet' in i18n.render(refused, 'ja')
+    i18n.user_dir().mkdir(parents=True, exist_ok=True)
+    pack = {'meta': {'code': 'en', 'name': 'English'}, 'messages': {'ui.app.name': 'My Fleet'}}
+    assert i18n.check(pack, merge=False)['errors'] == []
+    write(i18n.user_dir() / 'en.json', pack)
+    assert 'Update My Fleet on pc' in i18n.render(refused, 'en') and 'agent-fleet' not in i18n.render(refused, 'en')
+    assert 'agent-fleet' in i18n.render(refused, 'ja')                       # each shipped language has its own name
+    assert i18n.t('cli.dispatcher.tend.stopped_here').endswith('run agent-fleet resume --all')      # commands keep theirs
+    assert i18n.status_i18n()['overrides'] == {'en': {'ui.app.name': 'My Fleet'}}
+    assert i18n.render({'t': 'msg.op.worker_version', 'a': {'app': 'given'}}, 'en').count('given') == 2
+
+
+def test_no_text_writes_the_name_of_the_tool_out():
+    for path in sorted(i18n.SHIPPED.glob('*/*.json')):
+        texts = json.loads(path.read_text(encoding='utf-8'))
+        # the mark a session recognizes a notice by stays the same under any name
+        assert not [k for k, v in texts.items() if 'agent-fleet' in v and k != i18n.APP_KEY and not k.startswith('cli.live.notice.header')], path
+
+
+def test_a_translation_may_write_the_name_out():
+    pack = french(**{'ui.worker_panel.version_old': 'Ancienne version : {host}'})
+    assert i18n.check(pack, merge=False)['errors'] == []

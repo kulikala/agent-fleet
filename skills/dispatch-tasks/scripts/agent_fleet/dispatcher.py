@@ -686,7 +686,7 @@ STRING_KEYS = ('host', 'language', 'ledger', 'work_dir', 'events.dir', 'events.c
 def page_template():
     """The built page that ships with the tool."""
     if not PAGE_TEMPLATE.is_file():
-        raise ValueError(t('cli.dispatcher.page_missing', tool=names.TOOL, file=str(PAGE_TEMPLATE)))
+        raise ValueError(t('cli.dispatcher.page_missing', file=str(PAGE_TEMPLATE)))
     return PAGE_TEMPLATE
 
 

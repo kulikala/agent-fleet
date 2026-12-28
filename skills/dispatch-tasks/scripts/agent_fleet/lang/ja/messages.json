@@ -137,7 +137,7 @@
   "msg.op.label_taken": "表示名が、ほかのワーカーの名前か表示名と同じです：{label}",
   "msg.op.no_worker": "ワーカーがありません：{name}",
   "msg.op.worker_released": "{name} は無効のワーカーです",
-  "msg.op.worker_version": "{name} を起動できません。agent-fleet {needed} 以降が必要です。{host} で agent-fleet を更新してください",
+  "msg.op.worker_version": "{name} を起動できません。{app} {needed} 以降が必要です。{host} で {app} を更新してください",
   "msg.op.no_task": "タスクがありません：{task}",
   "msg.op.pin_state": "担当の指定を変更できるのは、未着手か一時停止のタスクだけです",
   "msg.op.pin_runner": "指定できるワーカーではありません：{name}",
