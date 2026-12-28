@@ -2,6 +2,12 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/).
 
+## 0.5.1 - 2026-12-28
+
+### Fixed
+
+- Corrected a source comment. Nothing changes in use.
+
 ## 0.5.0 - 2026-12-28
 
 ### Added
