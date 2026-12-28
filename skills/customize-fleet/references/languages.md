@@ -50,7 +50,7 @@ An update of the tool adds message keys. `lang list` shows the registered langua
 - A plugin's own keys start with `x.<plugin name>.`, the name being the one in `plugin.yaml` or, without it, of the registration. Define each in `en`, which the other languages fall back to.
 - A pack for a language that is neither shipped nor registered must also hold every text of the tool.
 - A pack may replace the texts of `en` and `ja`, page texts included, except those that instruct an agent.
-- A pack that replaces `ui.app.name` changes the tool's name on the pages this machine builds and in its command output, for every run. `en` and `ja` each ship with the name, so replace it in both; other languages without it take the one of `en`. The command itself stays `agent-fleet`.
+- A pack that replaces `ui.app.name` changes what the tool is called on pages and in messages. A page takes the name from the packs of the machine that runs its updater, and command output from those of the machine that runs the command, so register the packs on each of these machines. Replace the text in both `en` and `ja`; other languages use the `en` text unless their own pack has the key. The command itself stays `agent-fleet`.
 
 Check: `agent-fleet lang check --plugin <folder>` reports no errors.
 
