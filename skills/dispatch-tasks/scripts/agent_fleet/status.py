@@ -201,7 +201,7 @@ def build_status(q):
            "def_dir": q.definition.get("def_dir", "")}   # the job folder as a place, for a session that takes the run over
         | {"files": files_enabled(job), "in_vars": ["path"] if "glob" in job.get("tasks", {}) else []}   # in_vars: the task variables holding a path relative to the input folder
         | ({"openers": found} if files_enabled(job) and (found := openers.public(job["name"])) else {}),
-        # Shared with the page (plan/contract.md): language packs, the places as written, and links that open them
+        # Read by the page: language packs, the places as written, and links that open them
         "i18n": i18n.status_i18n(q.languages()) | {"run": q._fold()["overlay"].get("run", {}).get("language") or None},
         "places": {"input": (job.get("input") or {}).get("dir", ""), "output": job["output"]["dir"]},
         "links": links.for_job(job),
