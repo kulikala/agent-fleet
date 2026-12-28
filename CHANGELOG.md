@@ -2,6 +2,19 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/).
 
+## 0.5.0 - 2026-12-28
+
+### Added
+
+- The page shows when a request is waiting for your answer or permission.
+
+### Changed
+
+- Changes you make on the page take effect sooner.
+- Clearer Japanese labels for changes and requests that have not been sent.
+
+For an existing page, ask your agent to republish it.
+
 ## 0.4.0 - 2026-12-28
 
 ### Added
