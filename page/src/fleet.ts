@@ -972,8 +972,14 @@ function createFleet (sets: DataSet[]) {
     if (stale.length) out.push({ type: 'stale', key: akey('stale', stale.map(x => x.id)), kind: t('ui.fleet.stale'), title: t('ui.fleet.alert.stale.title', { count: stale.length }), text: t('ui.fleet.alert.stale.text'), tasks: stale.map(x => x.id) })
     const conf = d.value?.conflicts || []
     if (conf.length) out.push({ type: 'conflict', key: `conflict:${conf.length}:${shortHash(conf.join('\n'))}`, kind: t('ui.fleet.alert.conflict.kind'), files: conf, title: t('ui.fleet.alert.conflict.title', { count: conf.length }), text: t('ui.fleet.alert.conflict.text'), tip: t(conf.length > 8 ? 'ui.fleet.alert.conflict.tip_more' : 'ui.fleet.alert.conflict.tip', { files: conf.slice(0, 8).join(t('ui.common.list_sep')) }) })
-    const stopped = activeRunners.value.filter(r => !r._pending && runKey(r) === 'stopped')
+    const stopped = activeRunners.value.filter(r => !r._pending && runKey(r) === 'stopped' && r.stopped_by !== 'version')
     if (stopped.length && !['done', 'closed'].includes(fleetState.value)) out.push({ type: 'stopped', key: akey('stopped', stopped.map(r => r.name)), kind: t('ui.fleet.alert.stopped.kind'), title: t('ui.fleet.alert.stopped.title', { n: stopped.length }), text: t('ui.fleet.alert.stopped.text'), runners: stopped.map(r => r.name) })
+    for (const [state, type] of [['unsupported', 'version_stopped'], ['old', 'version_old']]) {
+      const rows = fleetState.value === 'closed' ? [] : activeRunners.value.filter(r => r.tool_version?.state === state)
+      if (rows.length) out.push({ type, key: akey(type, rows.map(r => `${r.name}@${r.tool_version.version}`)), kind: t(`ui.fleet.alert.${type}.kind`), title: t(`ui.fleet.alert.${type}.title`, { n: rows.length }), text: t(`ui.fleet.alert.${type}.text`), runners: rows.map(r => r.name) })
+    }
+    const oldMachines = fleetState.value === 'closed' ? [] : d.value?.old_machines || []
+    if (oldMachines.length) out.push({ type: 'version_machines', key: akey('version_machines', oldMachines.map(m => `${m.host}@${m.version}`)), kind: t('ui.fleet.alert.version_machines.kind'), title: t('ui.fleet.alert.version_machines.title', { n: oldMachines.length }), text: t('ui.fleet.alert.version_machines.text'), machines: oldMachines })
     if (fleetState.value === 'idle') out.push({ type: 'idle', key: 'idle', kind: t('ui.fleet.alert.idle.kind'), title: t('ui.fleet.alert.idle.title'), text: (d.value?.runners || []).length ? t('ui.fleet.alert.idle.text') : t('ui.fleet.alert.idle.text_no_workers') })
     const paused = inState('paused')
     const pinIss = tally.value.pinIssue

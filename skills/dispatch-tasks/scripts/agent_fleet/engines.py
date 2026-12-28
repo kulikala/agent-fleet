@@ -2,7 +2,7 @@
 plugins (plugins/engines). Nothing here knows a particular engine."""
 from pathlib import Path
 
-from . import places, plugins
+from . import names, places, plugins
 from .i18n import msg, render, t
 from .plugins import engines as registry
 from .templates import fill
@@ -145,12 +145,12 @@ def local():
 
 
 def publish(q, only_first=False):
-    """Append this machine's engines to the ledger when they changed (ledger.write_host). With only_first, only when
+    """Append this machine's engines and version to the ledger when they changed (ledger.write_host). With only_first, only when
     this machine has no record yet."""
     current = dict(q.ledger.hosts().get(q.host) or {})
     if only_first and current.get('engines'):
         return False
-    return q.ledger.write_host(current | {'engines': local()})
+    return q.ledger.write_host(current | {'engines': local(), 'version': names.VERSION})
 
 
 def per_host(q):

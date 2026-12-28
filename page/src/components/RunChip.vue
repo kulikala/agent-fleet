@@ -11,6 +11,7 @@ const { runPhase } = useFleet()
 const m = computed(() => {
   const s = RUN_STATES.find(s => s.key === runPhase(props.r)) || { key: '', label: runPhase(props.r) || t('ui.common.undecided'), ic: '', tone: 't-pending', desc: '' }
   // A worker stopped by its own stop request stays stopped when the Fleet starts, so the chip tells it apart
+  if (s.key === 'stopped' && props.r.stopped_by === 'version') return { ...s, label: t('ui.worker_state.stopped_version.label'), desc: t('ui.worker_state.stopped_version.desc') }
   return s.key === 'stopped' && props.r.stopped_by === 'worker' ? { ...s, label: t('ui.worker_state.stopped_own.label'), desc: t('ui.worker_state.stopped_own.desc') } : s
 })
 </script>

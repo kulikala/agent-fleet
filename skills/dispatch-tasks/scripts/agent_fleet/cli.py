@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 from . import job as job_module
-from . import config, i18n, names
+from . import config, i18n, names, versions
 from .i18n import t
 from .queue import Queue
 
@@ -173,6 +173,8 @@ def main(argv=None):
             else:
                 print(f"{value['job']['title'] or value['job']['name']}: " + " ".join(
                     f"{key}={val}" for key, val in value["totals"].items()))
+                for row in versions.outdated(value["runners"], value["old_machines"]):
+                    print(f"{versions.where(row)}: {row['note']}")
         elif cmd == "simulate":
             from .simulate import simulate
             if args.hours < 0:

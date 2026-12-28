@@ -137,6 +137,7 @@
   "msg.op.label_taken": "The label is the same as the name or label of another worker: {label}",
   "msg.op.no_worker": "No such worker: {name}",
   "msg.op.worker_released": "The worker {name} has been released",
+  "msg.op.worker_version": "{name} cannot start: this run needs agent-fleet {needed} or later. Update agent-fleet on {host}",
   "msg.op.no_task": "No such task: {task}",
   "msg.op.pin_state": "Only a task that is not started or paused can have its pin changed",
   "msg.op.pin_runner": "This worker cannot be pinned: {name}",

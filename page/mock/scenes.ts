@@ -2006,6 +2006,42 @@ scene('additions', 'worker panel: how a worker was stopped, and the cap its mach
   r.problems.push(...await settled())
 })
 
+scene('additions', 'workers on an older version: the one that is stopped and the one that is only reported', {}, async r => {
+  const field = async (name: string) => T(await page.locator(`aside dd[data-field="${name}"]`).innerText({ timeout: 5000 }).catch(() => ''))
+  const panel = async (name: string) => { await page.keyboard.press('Escape'); await go('control'); await runnerRow(name).locator('td').first().click(); await opened() }
+  // Every worker of the mock runs this version, so the versions are put over the status
+  const versions: Record<string, Json> = {
+    'w-alpha': { stopped: true, alive: false, stopped_by: 'version', tool_version: { version: '', state: 'unsupported', needed: '0.4.0' } },
+    'w-beta': { tool_version: { version: '0.3.1', state: 'old', needed: '', restart: true } }
+  }
+  try {
+    overlay({ base: b => ({ ...b, old_machines: [{ host: 'pc-lead', version: '' }], runners: b.runners.map((x: Json) => ({ ...x, ...versions[x.name] })) }) })
+    await published(d => d.runners.some((x: Json) => x.stopped_by === 'version'), 'the older versions in the status')
+    await panel('w-alpha')
+    const host = mock.status().runners.find((x: Json) => x.name === 'w-alpha').host
+    if (await field('stopped-by') !== T(U('ui.worker_panel.stopped_by_version', { host }))) r.problems.push('wrong text for a worker stopped for its version: ' + await field('stopped-by'))
+    if (!(await field('version')).includes(T(U('ui.worker_panel.version_unrecorded')))) r.problems.push('an unrecorded version shows: ' + await field('version'))
+    if (!T(await runnerRow('w-alpha').innerText()).includes(T(U('ui.worker_state.stopped_version.label')))) r.problems.push('the list does not say that an update is required')
+    await looks('worker-version-stopped', 'aside dl')
+    await panel('w-beta')
+    if (!(await field('version')).includes('0.3.1')) r.problems.push('the version of an older worker shows: ' + await field('version'))
+    if (!(await field('version')).includes(T(U('ui.worker_panel.version_restart', { host })))) r.problems.push('an updated machine is asked for an update: ' + await field('version'))
+    await page.keyboard.press('Escape'); await go('overview')
+    for (const type of ['version_stopped', 'version_old', 'version_machines']) {
+      const row = page.locator('.rowbtn', { hasText: U(`ui.fleet.alert.${type}.title`, { n: 1 }) }).first()
+      if (!await row.count()) { r.problems.push('no item needing attention: ' + type); continue }
+      await row.click(); await opened()
+      await looks('alert-' + type, 'aside .side-body')
+      await page.keyboard.press('Escape')
+    }
+  } finally {
+    overlay({ base: undefined })
+    await published(d => !d.runners.some((x: Json) => x.stopped_by === 'version'), 'the status without older versions')
+  }
+  await go('tasks')
+  r.problems.push(...await settled())
+})
+
 // ---- Folders and files of inputs and outputs ----
 const FILES = join(DIR, 'sandbox', SHARED, 'in', 'materials')
 const sideBody = () => page.locator('aside .side-body')

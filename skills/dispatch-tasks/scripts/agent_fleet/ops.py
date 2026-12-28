@@ -13,7 +13,7 @@ import math
 import re
 import uuid
 
-from . import config, engines, names
+from . import config, engines, names, versions
 from . import i18n
 from .i18n import msg, render
 
@@ -36,7 +36,7 @@ SET_KEYS = {'concurrency', 'usage_cap', 'label', 'account'}
 MAX_TARGET, MAX_ARGS = 300, 2000   # length limits of the items kept in the ledger (a text is at most 4000 characters)
 ADD_KEYS = {'host', 'engine', 'account', 'concurrency', 'usage_cap', 'label', 'model', 'effort'}
 # what a worker's row holds besides ADD_KEYS: an engine's own field cannot take one of these names
-RUNNER_KEYS = {'name', 'host', 'engine', 'released', 'stopped', 'stopped_by', 'added', 'engine_command', 'account_aliases', 'usage_margin'}
+RUNNER_KEYS = {'name', 'host', 'engine', 'released', 'stopped', 'stopped_by', 'stopped_needs', 'tool_version', 'added', 'engine_command', 'account_aliases', 'usage_margin'}
 
 
 class Rejected(ValueError):
@@ -238,7 +238,7 @@ class Overlay:
 
     def __init__(self, runner_names):
         self.runners, self.tasks, self.added, self.resolved, self.closed = {}, {}, {}, set(), False
-        self.run = {}
+        self.run, self.fleet_stopped = {}, False
         self.names = dict.fromkeys(runner_names)
 
     def apply(self, op):
@@ -252,9 +252,10 @@ class Overlay:
             return   # a closed run is not reopened (a machine that left does not come back)
         elif kind in FLEET_KINDS:
             # A worker stopped by its own worker.stop stays stopped until its worker.start: the Fleet switch moves the rest
+            self.fleet_stopped = kind == 'fleet.stop'
             for name in self.names:
                 item = runners.get(name, {})
-                if not item.get('released') and item.get('stopped_by') != 'worker':
+                if not item.get('released') and item.get('stopped_by') not in ('worker', 'version'):
                     runners.setdefault(name, {}).update(stopped=kind == 'fleet.stop', stopped_by='fleet' if kind == 'fleet.stop' else '')
         elif kind == 'worker.add':
             if target not in self.names:
@@ -265,7 +266,10 @@ class Overlay:
                 return
             item = runners.setdefault(target, {})
             if kind in {'worker.start', 'worker.stop'}:
-                item.update(stopped=kind == 'worker.stop', stopped_by='worker' if kind == 'worker.stop' else '')
+                # reason: the Fleet stopped it for its version (versions.enforce)
+                by = 'version' if op.get('reason') == 'version' else 'worker'
+                needs = op.get('needs') if by == 'version' and versions.number(op.get('needs')) else ''
+                item.update(stopped=kind == 'worker.stop', stopped_by=by if kind == 'worker.stop' else '', stopped_needs=needs if kind == 'worker.stop' else '')
             elif kind in {'worker.release', 'worker.unrelease'}:
                 item['released'] = kind == 'worker.release'
             else:
@@ -286,7 +290,7 @@ class Overlay:
         if self.closed:
             for name in self.names:
                 self.runners.setdefault(name, {})['stopped'] = True
-        return {'runners': self.runners, 'tasks': self.tasks, 'added': self.added, 'resolved': sorted(self.resolved), 'closed': self.closed, 'run': self.run}
+        return {'runners': self.runners, 'tasks': self.tasks, 'added': self.added, 'resolved': sorted(self.resolved), 'closed': self.closed, 'run': self.run, 'fleet_stopped': self.fleet_stopped}
 
 
 def fold(accepted, runner_names):
@@ -311,6 +315,15 @@ class Store:
 
     def _write_op(self, op):
         self.q._append('op.accepted', data=op)
+
+    def own(self, op_id, kind, target, **fields):
+        """Accept a request that the tool itself makes. False when it is in the ledger already."""
+        if any(op['id'] == op_id for op in self.accepted()):
+            return False
+        stamp = now()
+        self._write_op(normalize({'id': op_id, 'run': self.q.run_id, 'kind': kind, 'target': target, 'at': stamp})
+                       | {'schema': SCHEMA, 'taken_at': stamp, 'host': self.host, 'handler': 'engine'} | fields)
+        return True
 
     def record(self, op_id, state, text=''):
         """Append that this machine confirmed a request (applied) or could not apply it (failed); once per request.
@@ -393,6 +406,8 @@ class Store:
                 raise Rejected(msg('msg.op.no_worker', name=target))
             if runner.get('released') and kind != 'worker.unrelease':
                 raise Rejected(msg('msg.op.worker_released', name=target))
+            if kind == 'worker.start' and (tool := versions.survey(q)[target])['state'] == 'unsupported':
+                raise Rejected(msg('msg.op.worker_version', name=target, host=runner['host'], needed=tool['needed']))
             if kind == 'worker.set':
                 others = [r for r in runners.values() if r['name'] != target]
                 label = args.get('label')

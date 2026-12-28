@@ -77,7 +77,9 @@ In `links`, `child` and `file` are URL templates or null. `{base}` is `folder`; 
 **Worker rows** have `name`, `host`, `engine`, `label`, `model`, `effort`, `concurrency`, the engine's own fields, `alive`, `last_seen`, `released`, `standby` (no task to take), `hold` (why it waits), `running` (task ids), `done`, `cost_usd`, `usage_cap`, `usage_cap_local`, `usage` (below), and:
 
 - `stopped`: true, false, or null if never started.
-- `stopped_by`: `worker` (stopped by its own request; starting Fleet leaves it stopped), `fleet`, or `""`.
+- `stopped_by`: `worker` (stopped by its own request; starting Fleet leaves it stopped), `fleet`, `version` (the run needs a newer version than the worker's; it starts again after the update), or `""`.
+- `tool_version`: `{version, state, needed, restart}`. `version` is the worker's agent-fleet version, `""` when it is 0.3.0 or earlier. `state` is `current`, `old`, `unsupported` (older than `needed`, the oldest version the run works on; `""` for any), `updating` (its machine is updated, and the worker is about to restart itself) or `unknown` (the machine has not joined). `restart` is true for an `old` worker that has to be stopped and started, because its machine is updated already.
+- `old_machines` (top level): `[{host, version}]`, machines without workers whose version is behind the newest in the run.
 - `usage_cap_local`: the cap set by the machine's owner, or `none`. `usage_cap` is the run's cap; the lower one applies.
 - `usage`: `{five_hour?, seven_day?, windows, at?, read_at?, using_extra_usage, error?}`. A key marked `?` is absent until the worker's machine has reported it.
   - `five_hour`, `seven_day`: `{pct, resets, cap}`. `pct` is the percentage used or null, `resets` an ISO 8601 time or null, `cap` the percentage at which the worker stops taking tasks (100 without a cap).

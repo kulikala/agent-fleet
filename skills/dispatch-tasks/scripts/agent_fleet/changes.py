@@ -59,6 +59,11 @@ def digests(public):
 
 # ---- milestones ----
 
+def with_version(data, state):
+    """The workers whose version is in this state (versions.survey)."""
+    return [r for r in data.get('runners', []) if not r.get('released') and (r.get('tool_version') or {}).get('state') == state]
+
+
 def milestones(data, host=''):
     """The milestones that need a person's or an agent's judgement, and the end of the run. With host, the per-task
     milestones are only those of that machine."""
@@ -69,6 +74,9 @@ def milestones(data, host=''):
         'auth': [t for t in own if t.get('state') == 'paused' and key_of(t.get('memo')) == 'msg.memo.auth'],
         'stale': sorted(t['id'] for t in tasks if t.get('stale')),
         'conflicts': list(data.get('conflicts') or []),
+        'unsupported': [r for r in with_version(data, 'unsupported') if r.get('stopped') is not None],
+        'old': with_version(data, 'old'),
+        'old_machines': list(data.get('old_machines') or []),
         'ended': bool(tasks) and not any(t.get('state') in OPEN for t in tasks),
     }
 
@@ -84,6 +92,9 @@ def signature(data):
         'conflicts': len(marks['conflicts']),
         'stale': marks['stale'],
         'auth': sorted({t.get('runner') or '' for t in marks['auth']}),
+        'unsupported': sorted(r['name'] for r in marks['unsupported']),
+        'old': sorted(r['name'] for r in marks['old']),
+        'old_machines': sorted(m['host'] for m in marks['old_machines']),
         'ended': marks['ended'],
     }
 
@@ -145,6 +156,10 @@ def attention(old, new):
         out.append(t('cli.changes.stale_tasks', names=_names(stale)))
     if new['conflicts'] and not old['conflicts']:
         out.append(t('cli.changes.waiting_sync'))
+    for key, phrase in (('unsupported', 'cli.changes.version_stopped'), ('old', 'cli.changes.version_old'), ('old_machines', 'cli.changes.version_machines')):
+        found = set(new[key]) - set(old.get(key, []))
+        if found:
+            out.append(t(phrase, names=_names(found)))
     if new['ended'] and not old.get('ended'):
         out.append(t('cli.changes.nothing_left'))
     return out

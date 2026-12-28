@@ -8,6 +8,7 @@ A second reading is different: the text that `eval`, `sh -c` or `ssh` gets is re
 in. A value goes there only when it has no character with a meaning in code. Which places are read again is found from
 the words of the command; a program this module does not know is not noticed."""
 import re
+import shlex
 
 from . import i18n, names
 from .i18n import msg
@@ -339,19 +340,33 @@ def command(text, values):
     return out, reader.env
 
 
+def _texts(job, runners):
+    """The commands and the permission rules of a job that these workers use."""
+    commands = [(job.get(section) or {}).get('command') for section in ('setup', 'done', 'finish')]
+    commands += [r.get('engine_command') or job.get('engine_command') for r in runners if r['engine'] == 'shell']
+    rules = [x for field in ('allow', 'write') for x in (job.get('permissions') or {}).get(field, [])] if any(r['engine'] == 'claude' for r in runners) else []
+    return list(dict.fromkeys(filter(None, commands))), rules
+
+
+def needs_quoting(job, definitions, runner):
+    """Does a command or rule of this worker take a task's value that is more than plain characters? Versions before
+    0.3.0 put values into the text of the command, where such a value could run as code or arrive changed."""
+    commands, rules = _texts(job, [runner])
+    used = {name for text in [*commands, *rules] for name in NAME.findall(text)} - OWN
+    return any(shlex.quote(item) != item for task in definitions for name in used & set(task.get('vars') or {})
+               for item in _items(task['vars'][name]))
+
+
 def check(job, definitions):
     """Refuse a job before it starts when a task's value would be read as code in one of its commands."""
     from .templates import fill
-    commands = [(job.get(section) or {}).get('command') for section in ('setup', 'done', 'finish')]
-    runners = [r for r in job.get('runners') or [] if not r.get('released')]
-    commands += [r.get('engine_command') or job.get('engine_command') for r in runners if r['engine'] == 'shell']
-    rules = [x for field in ('allow', 'write') for x in (job.get('permissions') or {}).get(field, [])] if any(r['engine'] == 'claude' for r in runners) else []
+    commands, rules = _texts(job, [r for r in job.get('runners') or [] if not r.get('released')])
     own = {name: name for name in OWN}
     # the values of a glob are file names, which are taken as they are (Queue.values)
     place = (lambda value: value) if 'glob' in job['tasks'] else lambda value: [place(x) for x in value] if isinstance(value, list) else fill(value, own) if isinstance(value, str) else value
     for task in definitions:
         values = {key: place(value) for key, value in (task.get('vars') or {}).items()} | own
-        for text in dict.fromkeys(filter(None, commands)):
+        for text in commands:
             command(text, values)
         for text in rules:
             guard(text, values)

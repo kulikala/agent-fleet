@@ -7,7 +7,7 @@ import json
 import re
 from datetime import datetime, timezone
 
-from . import engines, i18n, names, packing, places, uiitems
+from . import engines, i18n, names, packing, places, uiitems, versions
 from .i18n import msg, t
 from .plugins import links, openers
 from .files import enabled as files_enabled
@@ -139,7 +139,7 @@ def build_status(q):
     beats = q.ledger.heartbeats()
     # whether a task is left to take (the same test as the side that launches supervisors: pending, paused or blocked)
     waiting = any(task.get("state") in ("pending", "paused", "blocked") for task in tasks)
-    by_runner, runners = {}, []
+    by_runner, runners, tools = {}, [], versions.survey(q)
     for task in tasks:
         by_runner.setdefault(task.get("runner"), []).append(task)
     engine_list = engines.union(q)
@@ -152,7 +152,7 @@ def build_status(q):
         runner.setdefault("account", known.get("default_account", ""))
         runner.setdefault("released", False)
         runner.setdefault("stopped", None)   # true: stopped, false: started, null: never started
-        runner.setdefault("stopped_by", "")  # worker: by its own worker.stop (fleet.start leaves it); fleet: by fleet.stop
+        runner.setdefault("stopped_by", "")  # worker: by its own worker.stop (fleet.start leaves it); fleet: by fleet.stop; version: by versions.enforce
         runner.setdefault("usage_cap", "none")
         beat = beats.get((runner["host"], runner["name"])) or {}
         metadata = (beat.get("data") or {}).get("usage") or {}
@@ -168,6 +168,7 @@ def build_status(q):
             value = runner["usage"].get(window)
             if isinstance(value, dict):
                 value["resets"] = _iso(value.get("resets"))
+        runner["tool_version"] = tools[runner["name"]]
         runner["last_seen"] = beat.get("at", "")
         runner["alive"] = q.worker_alive(runner["host"], runner["name"])
         runner["hold"] = (beat.get("data") or {}).get("hold", "")
@@ -210,6 +211,7 @@ def build_status(q):
         "events": event_rows(q.events()),
         "conflicts": _distinct(conflicts), "totals": totals(tasks),
         "hosts": sorted({r["host"] for r in runners}),
+        "old_machines": versions.old_machines(q, tools),
     }
 
 

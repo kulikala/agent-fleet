@@ -40,6 +40,7 @@ from . import shim
 from . import status as status_module
 from . import timer as timer_module
 from . import uiitems
+from . import versions
 from . import i18n
 from .i18n import msg, t
 from . import supervisor as supervisor_module
@@ -233,6 +234,16 @@ def notify(q, data, dry_run=False):
     if first and stale:
         once('stale:' + ','.join(stale), 'work_stopped', t('cli.dispatcher.milestone.stale', title=title),
              reason=t('cli.dispatcher.milestone.stale_reason', tasks=', '.join(stale[:10])))
+    # an older version does not write these, so its machine does not count as the first
+    able = sorted({r['host'] for r in data['runners'] if not r.get('released') and (r.get('tool_version') or {}).get('state') == 'current'})
+    teller = able[0] == q.host if able else q.host not in {r['host'] for r in versions.outdated(data['runners'], marks['old_machines'])}
+    if teller and not q.overlay()['closed']:
+        for key, kind, text in (('unsupported', 'work_stopped', 'cli.dispatcher.milestone.version_stopped'), ('old', 'change_detected', 'cli.dispatcher.milestone.version_old'),
+                                ('old_machines', 'change_detected', 'cli.dispatcher.milestone.version_machines')):
+            if rows := versions.outdated([], marks[key]) if key == 'old_machines' else versions.outdated(marks[key]):
+                shown = ', '.join(map(versions.where, rows))
+                once(f'version-{key}:{hashlib.sha256(shown.encode()).hexdigest()[:12]}', kind, t(text, title=title),
+                     reason=i18n.clip(f'{rows[0]["note"]}: {shown}', 300))
     totals = data['totals']
     if marks['ended'] and first:
         once(f'completed:{totals["done"]}:{totals["failed"]}:{totals["skipped"]}', 'work_completed',
@@ -305,9 +316,15 @@ def _tend_once(run_id, dry_run, periodic=True):
         # The call right after a request runs in whatever session made the request, whose PATH can differ from the
         # periodic step's: there the record is only written when this machine has none yet, so it does not flip back and forth
         result['engines_published'] = engines_module.publish(q, only_first=not periodic)
+        if changed := versions.enforce(q, worker_alive):
+            result['versions'] = changed
+            mine = [r for r in q.runners() if r['host'] == host]
     if not mine:
+        data = snapshot_data(q.run_id, q)[1]
         if not dry_run:
-            uiitems.compute(q, snapshot_data(q.run_id, q)[1])
+            uiitems.compute(q, data)
+        if not closed:   # the machine that manages the run may be the only one that knows a newer version
+            result['events'] = notify(q, data, dry_run=dry_run)
         record_change(q, dry_run)
         return q, [], result | {'state': 'closed' if closed else 'watching'}
     if not dry_run:   # a dry run adds no confirmation of requests and no return to pending
@@ -575,7 +592,9 @@ def local_text(value):
 
 def after_change(run_id):
     """At the end of a command that changed the ledger, end the wait of the page updater and check that the periodic step runs."""
-    return {'page': [live_module.poke(slug) for slug in live_module.pages_of(run_id)], 'tending': ensure_tend()}
+    data = status_module.build_status(open_queue(run_id))
+    found = versions.outdated(data['runners'], data['old_machines'])
+    return {'page': [live_module.poke(slug) for slug in live_module.pages_of(run_id)], 'tending': ensure_tend()} | ({'old_versions': found} if found else {})
 
 
 def reply(run_id, op_id, text, failed=False):
@@ -638,7 +657,8 @@ def wait(run_id, timeout=0, ignore=()):
                   else t('cli.dispatcher.wait.stalled') if nobody
                   else t('cli.dispatcher.wait.timeout') if end and time.monotonic() >= end else '')
         if reason:
-            return {'run_id': run_id, 'reason': reason, 'totals': data['totals'], 'fleet': data['fleet'], 'tasks': trouble, 'stalled_workers': stalled}
+            return {'run_id': run_id, 'reason': reason, 'totals': data['totals'], 'fleet': data['fleet'], 'tasks': trouble, 'stalled_workers': stalled,
+                    'old_versions': versions.outdated(data['runners'], data['old_machines'])}
         time.sleep(float(os.environ.get('AGENT_FLEET_WAIT_SECONDS', '10')))
 
 

@@ -73,6 +73,12 @@ const { ago, alertTarget, busyOf, markOf, runPhase, canPin, canRetry, locked, co
     <button v-else-if="!locked" type="button" class="ctl" :title="t('ui.alert_panel.start_worker_title')" @click="setAlive(r, true)"><span><play :size="14"></play></span>{{ t('ui.alert_panel.start_worker') }}</button>
   </div>
 </div>
+<div v-else-if="['version_stopped', 'version_old'].includes(pAlert.type)" class="hr">
+  <div v-for="r in pAlertInfo.runnerObjs" :key="r.name" class="flex flex-wrap items-center gap-2 py-2"><w-tag as="button" :name="r.name" @click="push({ kind: 'runner', key: r.name })"></w-tag><span class="muted">{{ r.host }}</span><span class="tabular-nums">{{ r.tool_version?.version || t('ui.worker_panel.version_unrecorded') }}</span><span v-if="r.tool_version?.state === 'old'" class="muted basis-full text-[12px]">{{ r.tool_version.restart ? t('ui.worker_panel.version_restart', { host: r.host }) : t('ui.worker_panel.version_old', { host: r.host }) }}</span></div>
+</div>
+<div v-else-if="pAlert.type === 'version_machines'" class="hr">
+  <div v-for="m in pAlert.machines" :key="m.host" class="flex flex-wrap items-center gap-2 py-2"><span>{{ m.host }}</span><span class="tabular-nums">{{ m.version || t('ui.worker_panel.version_unrecorded') }}</span></div>
+</div>
 <div v-else-if="pAlert.type === 'idle' && !locked" class="ops">
   <button v-if="!startReason" type="button" class="ctl primary" :disabled="fleetPhase === 'starting'" :title="t('ui.alert_panel.start_fleet_title')" @click="setRun(false)"><span><play :size="14"></play></span>{{ t('ui.alert_panel.start_fleet') }}</button>
   <button v-else type="button" class="ctl primary" @click="push({ kind: 'addRunner' })"><span><user-plus :size="14"></user-plus></span>{{ t('ui.alert_panel.add_worker') }}</button>

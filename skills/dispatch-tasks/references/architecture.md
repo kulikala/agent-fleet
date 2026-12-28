@@ -23,7 +23,7 @@ One folder for all runs, synced to every machine by any sync tool. Every file is
     def/                versioned copies of the job definition
     owner/<host>.json   which machine holds that host name
     ev/<YYYYMMDD>/<host>_<seq8>_<kind>[_<task>].json   task events
-    hosts/              engines each machine has, a new file when they change
+    hosts/              engines and agent-fleet version of each machine, a new file when they change
     hb/                 heartbeats (the newest three per worker are kept)
     bundle/             a machine's events merged into one file
 ```
@@ -49,6 +49,12 @@ A running task whose worker is silent is also marked unresponsive. It is not tak
 2. After the settle time (default 180 s), it reads the ledger again.
 3. It withdraws if the task started, the generation changed, events are missing, or another offer ranks first.
 4. Otherwise it appends the start. If sync delay lets two machines start, all machines pick the same winner by the same rank, and the other one stops its attempt.
+
+## Versions
+
+Each machine records its agent-fleet version in `hosts/`, and each worker in its heartbeats. Versions up to 0.3.0 record none, so a missing version means 0.3.0 or earlier.
+
+The page and command output report the workers, and the machines without workers, that are behind the newest version in the run. A running worker can stay behind the version installed on its machine: it restarts itself when its files are replaced, but after an update into another folder it has to be stopped and started. An older worker keeps running unless its version could run the run's tasks incorrectly. In that case a machine with a newer version sends `worker.stop` for it, tasks in progress run to the end, and `run <run-id> status --json` shows `stopped_by: version`. This concerns workers on 0.3.0 or earlier, in jobs whose shell commands or permission rules use values from `vars` that contain spaces or shell symbols. After the update, the worker's machine starts it again, unless the user stopped it or sent `fleet.stop` meanwhile.
 
 ## Retries and reruns
 

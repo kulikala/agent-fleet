@@ -267,7 +267,7 @@ class Ledger:
             box['data']['hb'] = n
         folder = self.dir / 'hb'
         create(folder / f'{self.host}_{n:08d}.json', {'schema': names.BEAT_SCHEMA, 'run': self.run_id, 'host': self.host,
-                                                      'runner': runner, 'n': n, 'at': now(), 'data': data})
+                                                      'runner': runner, 'version': names.VERSION, 'n': n, 'at': now(), 'data': data})
         pattern = re.compile(re.escape(self.host) + r'_(\d{8})\.json')
         own = []
         for name in _files(folder):

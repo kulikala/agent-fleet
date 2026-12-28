@@ -22,18 +22,20 @@ import { linkLabel, linkUrl, outputPath } from '../lib/output'
 import { isBad, kindLabel, runKey } from '../lib/words'
 
 const { d, usageOf, runnerDone, ago, lockReason, locked, concMax, runnerPanelMenu, setConcurrency, commentsOf, cost, opsOf, markOf, runnerView, engIcon, runnerFields, uiItems, uiVal, idName, pRunner, push, runnerEvents, runnerTarget, runnerTasks, showRunnerTasks, stateCounts } = useFleet()
+const STOPPED_BY = ['worker', 'fleet', 'version']
 </script>
 
 <template>
 <div class="phead"><div class="flex flex-wrap items-center gap-2"><w-tag big :name="pRunner.name"></w-tag><run-chip :r="pRunner"></run-chip><pend-mark :m="markOf(pRunner.name)"></pend-mark><span class="muted">{{ pRunner.host }}</span></div><more-menu v-if="!locked" class="flex-none" :items="runnerPanelMenu(pRunner)" :label="t('ui.worker_panel.menu', { name: pRunner.name })"></more-menu></div>
 <dl class="kv mt-3">
-  <template v-if="runKey(pRunner) === 'stopped' && (pRunner.stopped_by === 'worker' || pRunner.stopped_by === 'fleet')"><dt>{{ t('ui.worker_panel.stopped_by') }}</dt><dd data-field="stopped-by">{{ pRunner.stopped_by === 'worker' ? t('ui.worker_panel.stopped_by_worker') : t('ui.worker_panel.stopped_by_fleet') }}</dd></template>
+  <template v-if="runKey(pRunner) === 'stopped' && STOPPED_BY.includes(pRunner.stopped_by)"><dt>{{ t('ui.worker_panel.stopped_by') }}</dt><dd data-field="stopped-by">{{ pRunner.stopped_by === 'version' ? t('ui.worker_panel.stopped_by_version', { host: pRunner.host }) : pRunner.stopped_by === 'worker' ? t('ui.worker_panel.stopped_by_worker') : t('ui.worker_panel.stopped_by_fleet') }}</dd></template>
   <dt>{{ t('ui.worker_panel.engine') }}</dt><dd><span class="eng"><component :is="engIcon(pRunner)" :size="14" class="shrink-0"></component><span class="cut">{{ engineName(d, pRunner.engine) }}</span></span></dd>
   <template v-for="f in runnerFields(pRunner)" :key="f.key"><dt>{{ f.label }}</dt><dd :data-field="f.key">{{ f.value }}</dd></template>
   <dt>{{ t('ui.worker_panel.concurrency') }}</dt><dd><range-num :value="runnerView(pRunner).concurrency" :min="1" :max="concMax(pRunner)" :disabled="runnerView(pRunner).released || locked" :label="t('ui.worker_panel.concurrency_of', { name: pRunner.name })" :title="locked ? tr(lockReason) : runnerView(pRunner).released ? t('ui.worker_panel.concurrency_released') : t('ui.worker_panel.concurrency_title', { max: concMax(pRunner) })" @commit="v => setConcurrency(pRunner, v)"></range-num></dd>
   <dt>{{ t('ui.worker_panel.cap_five_hour') }}</dt><dd><cap-select :r="pRunner" w="five_hour"></cap-select></dd>
   <dt>{{ t('ui.worker_panel.cap_seven_day') }}</dt><dd><cap-select :r="pRunner" w="seven_day"></cap-select></dd>
   <template v-if="pRunner.usage_cap_local && pRunner.usage_cap_local !== 'none'"><dt>{{ t('ui.worker_panel.cap_local') }}</dt><dd data-field="cap-local"><div>{{ capName(pRunner.usage_cap_local) }}</div><div class="muted text-[12px]">{{ t('ui.worker_panel.cap_local_note', { host: pRunner.host }) }}</div></dd></template>
+  <template v-if="pRunner.tool_version && pRunner.tool_version.state !== 'unknown'"><dt>{{ t('ui.worker_panel.version') }}</dt><dd data-field="version"><div>{{ pRunner.tool_version.version || t('ui.worker_panel.version_unrecorded') }}</div><div v-if="pRunner.tool_version.state === 'old'" class="muted text-[12px]">{{ t(pRunner.tool_version.restart ? 'ui.worker_panel.version_restart' : 'ui.worker_panel.version_old', { host: pRunner.host }) }}</div><div v-else-if="pRunner.tool_version.state === 'unsupported'" class="text-[12px] text-accent">{{ t('ui.worker_panel.version_unsupported', { needed: pRunner.tool_version.needed, host: pRunner.host }) }}</div></dd></template>
   <dt>{{ t('ui.worker_panel.last_seen') }}</dt><dd>{{ pRunner.last_seen ? t('ui.worker_panel.time_ago', { time: fmt(pRunner.last_seen), ago: ago(pRunner.last_seen) }) : t('ui.worker_panel.not_entered') }}</dd>
   <dt>{{ t('ui.worker_panel.done') }}</dt><dd>{{ t('ui.worker_panel.count', { count: runnerDone(pRunner.name) }) }}</dd>
   <dt>{{ t('ui.worker_panel.cost') }}</dt><dd>{{ tr(cost(pRunner)) }}</dd>

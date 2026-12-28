@@ -105,6 +105,7 @@ class Queue:
         self._seen_cache, self._seen_dirty = None, False
         self._waiting_claim = False
         self.lost = []
+        self.needed_versions = {}    # what versions.needed found for this definition
 
     # ---- reading ----
 
